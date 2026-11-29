@@ -1,6 +1,9 @@
 package ru.keegoo.companion.ui.home
 
+import ru.keegoo.companion.data.prefs.checkInCount
 import ru.keegoo.companion.data.prefs.checkInDay
+import ru.keegoo.companion.data.prefs.MaxGenQuestionSlotsPerDay
+import ru.keegoo.companion.data.prefs.genQuestionSlotToday
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -129,7 +132,13 @@ data class HomeUiState(
      * that fetched it succeeds.
      */
     val dailyQuestion: String? = null,
-)
+    /** Day marks counted on this phone; with [history] decides the «День 0» lines. */
+    val checkIns: Int = 0,
+    /** No source writes sleep and steps (no watch, band or health app). */
+    val noHealthSource: Boolean = false,
+) {
+    val day0: Day0 get() = day0(checkIns, history.size, noHealthSource)
+}
 
 /** One question in «Хочу ещё»: waiting for the answer, answered, or failed. */
 data class ExploreItemUi(
@@ -199,6 +208,9 @@ class HomeViewModel @Inject constructor(
     init {
         refresh()
         viewModelScope.launch {
+            context.checkInCount().collect { n -> _state.update { it.copy(checkIns = n) } }
+        }
+        viewModelScope.launch {
             context.todayCheckIn().collect { saved ->
                 _state.update { it.copy(checkedIn = saved?.feel, tags = saved?.tags.orEmpty()) }
             }
@@ -220,31 +232,38 @@ class HomeViewModel @Inject constructor(
                 }
             }
         }
-        viewModelScope.launch { loadDailyQuestion() }
     }
 
     /**
      * Idea 1: one extra, visible, opt-in-looking call a day — a banner above the forecast that
-     * leads straight into the same generated question the orb already asks. Slot "1" always,
-     * so it shares the one call a day with the orb flow rather than spending a second one: the
-     * first screen to ask (Home or Profile) pays for it, the other reads the cache.
+     * opens the generated question in chat. The next slot becomes available after an answer.
      */
     private suspend fun loadDailyQuestion() {
-        val text = repository.insight(Insights.QUESTION, "1").getOrNull()?.text?.trim()
+        val slot = context.genQuestionSlotToday()
+        if (slot > MaxGenQuestionSlotsPerDay) return
+        val question = repository.insight(Insights.QUESTION, slot.toString()).getOrNull() ?: return
+        val text = question.text.trim()
         if (text.isNullOrEmpty()) return
         dailyQuestionText = text
         val answers = context.profileAnswersNow()
-        _state.update { it.copy(dailyQuestion = text.takeIf { q -> genQuestionId(q) !in answers }) }
+        _state.update {
+            it.copy(
+                dailyQuestion = text.takeIf { q -> genQuestionId(q) !in answers },
+            )
+        }
     }
 
     /** Re-read today's data — on start and every time Home comes back to the foreground. */
     fun refresh() {
         viewModelScope.launch { repository.ping() }
+        ru.keegoo.companion.push.PushTokenSync.sync(context)
+        viewModelScope.launch { ru.keegoo.companion.data.prefs.ReminderConfig.sync(context, repository) }
         if (refreshJob?.isActive == true) return
         refreshJob = viewModelScope.launch {
             val data = runCatching { today.load() }.getOrNull()
             _state.update { s -> if (data == null) s.copy(isLoading = false) else s.withData(data) }
             viewModelScope.launch { loadMiddayIfDue() }
+            viewModelScope.launch { loadDailyQuestion() }
             // End of the onboarding funnel: the app has delivered what it promised. Reported on
             // whichever text got there first — the local one usually wins by several seconds.
             if (_state.value.forecast != null && context.claimFirstForecast()) {
@@ -356,7 +375,14 @@ class HomeViewModel @Inject constructor(
             else -> "Разбор дня"
         }
         Events.dayReviewOpen()
-        runReview(ReviewUi(ReviewKind.Day, title)) { repository.dayReview(date) }
+        runReview(ReviewUi(ReviewKind.Day, title)) {
+            // Today's review is built from today's data: without a fresh snapshot the server answers
+            // from the morning upload or 404s (PR-09). Past days are already there.
+            if (date == today) {
+                ru.keegoo.companion.work.DailyCollectWorker.runNowAndWait(context, pastDays = 1, timeoutMs = 8_000)
+            }
+            repository.dayReview(date)
+        }
     }
 
     /** «Итоги недели»: the last 7 days summed up. */
@@ -574,6 +600,7 @@ private fun HomeUiState.withData(d: TodayData): HomeUiState {
         unlocks = d.unlocks,
         sleepMin = d.sleepMin,
         sleepLabel = if (phoneFree) "Без телефона" else "Сон",
+        noHealthSource = phoneFree || d.sleepMin == null,
         hourlyScreen = d.hourlyScreen,
         details = mapOf(
             StatKind.Screen to StatDetail(

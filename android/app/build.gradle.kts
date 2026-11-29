@@ -1,3 +1,5 @@
+import java.net.URI
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -11,6 +13,14 @@ plugins {
 // uninstall (losing local data). CI writes the key from the COMPANION_KEYSTORE_B64 secret;
 // without it (local builds) the usual per-machine debug key is used.
 val sharedKeystore = System.getenv("COMPANION_KEYSTORE")?.let { file(it) }?.takeIf { it.exists() }
+
+val chatTestApiUrl = providers.gradleProperty("chatTestApiUrl").orElse("http://127.0.0.1:18080/").get()
+val chatTestUri = URI(chatTestApiUrl)
+require(
+    chatTestUri.host != null && chatTestUri.userInfo == null && chatTestUri.rawPath == "/" &&
+        chatTestUri.rawQuery == null && chatTestUri.rawFragment == null &&
+        (chatTestUri.scheme == "https" || chatTestUri.scheme == "http" && chatTestUri.host == "127.0.0.1")
+) { "chatTestApiUrl must be an HTTPS origin or http://127.0.0.1:18080/, with a trailing slash" }
 
 // AppMetrica key never lives in the repo: CI passes it as an env var from a secret, local
 // builds read it from local.properties (gitignored). Absent key = SDK stays off, which is how
@@ -26,6 +36,16 @@ val appMetricaKey: String = System.getenv("APPMETRICA_KEY")
         ?.trim()
     ?: ""
 
+// RuStore Push project id (RuStore Console → push → Projects). Not a secret, but kept out of the
+// repo like the other keys: CI env var or local.properties. Empty = push client stays off.
+val rustorePushProjectId: String = System.getenv("RUSTORE_PUSH_PROJECT_ID")?.takeIf { it.isNotBlank() }
+    ?: rootProject.file("local.properties").takeIf { it.exists() }
+        ?.readLines()
+        ?.firstOrNull { it.startsWith("rustore.push.project_id=") }
+        ?.substringAfter('=')
+        ?.trim()
+    ?: ""
+
 android {
     namespace = "ru.keegoo.companion"
     compileSdk = 35
@@ -34,8 +54,8 @@ android {
         applicationId = "ru.keegoo.companion"
         minSdk = System.getenv("MIN_SDK")?.toIntOrNull() ?: 29
         targetSdk = 35
-        versionCode = 25
-        versionName = "1.0.2"
+        versionCode = 28
+        versionName = "1.1.3-a9"
     }
 
     signingConfigs {
@@ -56,6 +76,18 @@ android {
             buildConfigField("String", "API_BASE_URL", "\"https://api.94-183-236-169.sslip.io/\"")
             buildConfigField("String", "APPMETRICA_KEY", "\"$appMetricaKey\"")
             buildConfigField("String", "INSTALL_SOURCE", "\"$installSource\"")
+            buildConfigField("String", "RUSTORE_PUSH_PROJECT_ID", "\"$rustorePushProjectId\"")
+        }
+        create("chatTest") {
+            initWith(getByName("debug"))
+            matchingFallbacks += "debug"
+            applicationIdSuffix = ".chat"
+            versionNameSuffix = "-chat"
+            signingConfig = signingConfigs.getByName("debug")
+            buildConfigField("String", "API_BASE_URL", "\"$chatTestApiUrl\"")
+            buildConfigField("String", "APPMETRICA_KEY", "\"\"")
+            buildConfigField("String", "RUSTORE_PUSH_PROJECT_ID", "\"\"")
+            buildConfigField("String", "INSTALL_SOURCE", "\"chat-test\"")
         }
         release {
             // R8 stays off: it renamed the fields of every Gson/Retrofit model (0.6.1–0.7.0 sent
@@ -66,7 +98,18 @@ android {
             buildConfigField("String", "API_BASE_URL", "\"https://api.94-183-236-169.sslip.io/\"")
             buildConfigField("String", "APPMETRICA_KEY", "\"$appMetricaKey\"")
             buildConfigField("String", "INSTALL_SOURCE", "\"$installSource\"")
+            buildConfigField("String", "RUSTORE_PUSH_PROJECT_ID", "\"$rustorePushProjectId\"")
             if (sharedKeystore != null) signingConfig = signingConfigs.getByName("shared")
+        }
+        create("chatPreview") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            applicationIdSuffix = ".chat.preview"
+            versionNameSuffix = "-chat-preview"
+            signingConfig = signingConfigs.getByName("debug")
+            buildConfigField("String", "INSTALL_SOURCE", "\"chat-preview\"")
+            buildConfigField("String", "RUSTORE_PUSH_PROJECT_ID", "\"\"")
+            resValue("string", "chat_preview_app_name", "Companion Chat Preview")
         }
     }
 
@@ -116,6 +159,9 @@ dependencies {
     implementation(libs.okhttp.logging)
     implementation(libs.datastore.preferences)
     implementation(libs.appmetrica.sdk)
+    implementation("ru.rustore.sdk:pushclient:7.5.0")
+
+    testImplementation("junit:junit:4.13.2")
 
     debugImplementation(libs.androidx.ui.tooling)
 }

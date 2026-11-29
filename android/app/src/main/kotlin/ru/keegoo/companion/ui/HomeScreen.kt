@@ -1,5 +1,6 @@
 package ru.keegoo.companion.ui
 
+import ru.keegoo.companion.ui.home.Day0Copy
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.provider.Settings
@@ -96,8 +97,6 @@ import ru.keegoo.companion.ui.permissions.RestrictedSettingsSteps
 import ru.keegoo.companion.ui.permissions.appInfoIntent
 import ru.keegoo.companion.ui.permissions.usageAccessIntent
 import ru.keegoo.companion.ui.home.DayTimelineCard
-import ru.keegoo.companion.ui.home.ExploreSheet
-import ru.keegoo.companion.ui.home.ExploreUi
 import ru.keegoo.companion.ui.home.FeedbackRow
 import ru.keegoo.companion.ui.home.HistorySection
 import ru.keegoo.companion.ui.home.ReviewSheet
@@ -132,6 +131,7 @@ fun HomeScreen(
     sharedScope: SharedTransitionScope,
     animatedScope: AnimatedVisibilityScope,
     onOpenProfile: () -> Unit,
+    onOpenChat: (dailyQuestion: String?) -> Unit,
     vm: HomeViewModel = hiltViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -171,9 +171,6 @@ fun HomeScreen(
     var lastStat by rememberSaveable { mutableStateOf(StatKind.Screen) }
     BackHandler(enabled = openStat != null) { openStat = null }
     BackHandler(enabled = state.review != null) { vm.closeReview() }
-    BackHandler(enabled = state.explore != null) { vm.closeExplore() }
-    var shownExplore by remember { mutableStateOf<ExploreUi?>(null) }
-    if (state.explore != null) shownExplore = state.explore
     // Keep the last review around so the sheet can animate out after it's closed
     var shownReview by remember { mutableStateOf<ReviewUi?>(null) }
     if (state.review != null) shownReview = state.review
@@ -241,7 +238,11 @@ fun HomeScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 // Right above the forecast it follows into on a tap — same spot
                                 // regardless of whether CheckIn sits before or after Morning.
-                                state.dailyQuestion?.let { DailyQuestionBanner(modifier = rise, onClick = onOpenProfile) }
+                                state.dailyQuestion?.let { question ->
+                                    DailyQuestionBanner(modifier = rise, onClick = {
+                                        onOpenChat(question)
+                                    })
+                                }
                                 MorningCard(
                                     modifier = Modifier.sharedBounds(
                                         rememberSharedContentState(SharedKeys.HERO_CARD),
@@ -253,7 +254,7 @@ fun HomeScreen(
                                     state = state,
                                     midday = midday,
                                     onRate = vm::rateMorning,
-                                    onMore = vm::openExplore,
+                                    onOpenChat = { onOpenChat(null) },
                                     onOpenUsageAccess = {
                                         try {
                                             context.startActivity(context.usageAccessIntent(direct = true))
@@ -284,11 +285,13 @@ fun HomeScreen(
                             hourlyScreen = state.hourlyScreen,
                             onReviewYesterday = { vm.openDayReview(LocalDate.now().minusDays(1)) },
                             onReviewToday = { vm.openDayReview(LocalDate.now()) },
+                            reviewHint = Day0Copy.NO_REVIEW.takeIf { state.day0.noCheckInsYet },
                         )
                         HomeBlock.CheckIn -> CheckInSection(
                             modifier = rise,
                             selected = state.checkedIn,
                             tags = state.tags,
+                            valueLine = Day0Copy.CHECKIN_VALUE.takeIf { state.day0.acquaintance },
                             highlighted = evening,
                             insight = CheckInTags.firstOrNull { it in state.tags }
                                 ?.let { state.insights[insightKey(Insights.TAG, it)] },
@@ -376,32 +379,6 @@ fun HomeScreen(
             }
         }
 
-        // ── «Хочу ещё» sheet ──
-        AnimatedVisibility(
-            visible = state.explore != null,
-            enter = fadeIn(tween(250)),
-            exit = fadeOut(tween(200)),
-        ) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = .28f))
-                    .clickable(remember { MutableInteractionSource() }, indication = null) { vm.closeExplore() }
-            )
-        }
-        AnimatedVisibility(
-            visible = state.explore != null,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(start = 10.dp, end = 10.dp, bottom = bars.calculateBottomPadding() + 10.dp),
-            enter = fadeIn(tween(300)) +
-                slideInVertically(tween(420, easing = EmphasizedDecelerate)) { it / 3 },
-            exit = fadeOut(tween(200)) + slideOutVertically(tween(260)) { it / 4 },
-        ) {
-            shownExplore?.let {
-                ExploreSheet(modifier = Modifier, explore = it, onAsk = vm::askExplore, onClose = vm::closeExplore)
-            }
-        }
     }
 }
 
@@ -442,9 +419,7 @@ private fun TopBar(
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.weight(1f),
         )
-        // The onboarding orb lands here; tapping it opens «Расскажи о себе». The poke/pulse/
-        // bubble mechanic lives only on the big orb on that screen — this one stays a plain
-        // button, small and already busy carrying the shared-element transition.
+        // The onboarding orb lands here; tapping it opens «Расскажи о себе».
         with(sharedScope) {
             CompanionOrb(
                 mode = OrbMode.Calm,
@@ -556,7 +531,7 @@ private fun MorningCard(
     state: HomeUiState,
     midday: InsightUi?,
     onRate: (Boolean) -> Unit,
-    onMore: () -> Unit,
+    onOpenChat: () -> Unit,
     onOpenUsageAccess: () -> Unit,
 ) {
     var whyOpen by rememberSaveable { mutableStateOf(false) }
@@ -598,7 +573,7 @@ private fun MorningCard(
             }
             !state.hasUsageAccess && state.forecast == null -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Чтобы видеть экран и разблокировки, нужен доступ к истории использования.",
+                    text = "Без доступа к экрану прогноза не будет — приложению не на чем его строить.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = Color.White,
                 )
@@ -609,7 +584,7 @@ private fun MorningCard(
                         .clickable(onClick = onOpenUsageAccess)
                         .padding(horizontal = 14.dp, vertical = 9.dp)
                 ) {
-                    Text("Открыть настройки", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                    Text("Разрешить", style = MaterialTheme.typography.labelLarge, color = Color.White)
                 }
                 // Sideloaded APK on Android 13+: the switch is blocked until «restricted settings» are allowed
                 var showHelp by rememberSaveable { mutableStateOf(false) }
@@ -676,6 +651,14 @@ private fun MorningCard(
             }
         }
 
+        if (state.day0.acquaintance && state.forecast != null) {
+            Text(
+                text = Day0Copy.ACQUAINTANCE,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = .75f),
+            )
+        }
+
         if (state.facts.isNotEmpty() || state.signals.isNotEmpty()) {
             Row(
                 modifier = Modifier
@@ -703,6 +686,13 @@ private fun MorningCard(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     // What the server found in yesterday's data — the same list the model got
+                    if (state.day0.noHealthSource) {
+                        Text(
+                            text = Day0Copy.NO_HEALTH,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = .75f),
+                        )
+                    }
                     if (state.signals.isNotEmpty()) {
                         Text(
                             text = "Что было заметно вчера",
@@ -741,8 +731,8 @@ private fun MorningCard(
             }
         }
 
-        // «Хочу ещё» — the first real user asked for it: more about their own data, on demand
-        if (state.forecastDate != null) {
+        // Chat can explain what is available even before the first forecast is ready.
+        run {
             val view = LocalView.current
             Box(
                 Modifier
@@ -751,11 +741,11 @@ private fun MorningCard(
                     .border(1.dp, Color.White.copy(alpha = .5f), AppShapes.button)
                     .clickable {
                         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        onMore()
+                        onOpenChat()
                     }
                     .padding(horizontal = 16.dp, vertical = 10.dp),
             ) {
-                Text("Узнать больше", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                Text("Обсудим?", style = MaterialTheme.typography.labelLarge, color = Color.White)
             }
         }
 
