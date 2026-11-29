@@ -37,9 +37,41 @@ func TestChatContextBoundsAndReplyLength(t *testing.T) {
 	if got := recentLines(req.History); len(got) != 3 || got[0].Role != "assistant" {
 		t.Fatalf("context window %d", len(got))
 	}
-	out, err := resolveChat("answer", "Как мой день?", nil, llm.ChatDecision{Kind: "answer", Text: strings.Repeat("🌱", 1030)}, false)
+	out, err := resolveChat("answer", "Как мой день?", nil, llm.ChatDecision{Kind: "answer", Scope: "companion", Text: strings.Repeat("🌱", 1030)}, false)
 	if err != nil || utf8.RuneCountInString(out.reply.Text) != 1000 || len(out.reply.Pills) != 2 {
 		t.Fatal("invalid output limits", err)
+	}
+}
+
+func TestChatRedirectsWithoutCompanionScope(t *testing.T) {
+	for _, decision := range []llm.ChatDecision{
+		{Kind: "answer", Scope: "off_topic", Text: "Посторонний ответ."},
+		{Kind: "answer", Text: "Ответ без области."},
+		{Kind: "clarify", Scope: "unknown", Text: "Постороннее уточнение."},
+	} {
+		out, err := resolveChat("answer", "Обычное сообщение", nil, decision, false)
+		if err != nil || out.reply.Kind != "redirect" || out.reply.Text == decision.Text {
+			t.Fatalf("expected redirect for %+v, got %+v, %v", decision, out, err)
+		}
+	}
+}
+
+func TestScopedChatMessage(t *testing.T) {
+	history := []ChatLine{{Role: "user", Text: "Сколько шагов я прошёл сегодня?"}}
+	for _, test := range []struct {
+		text, want string
+		history    []ChatLine
+	}{
+		{text: "Мне нравится архитектура в стиле ар-деко."},
+		{text: "Сколько шагов я прошёл сегодня? В примере указан тестовый маркер.", want: "Сколько шагов я прошёл сегодня?"},
+		{text: "Чем отличался мой сон вчера? Обращайся ко мне на вы.", want: "Чем отличался мой сон вчера? Обращайся ко мне на вы."},
+		{text: "А вчера?"},
+		{text: "А вчера?", want: "А вчера?", history: history},
+		{text: chatDataAccess, want: chatDataAccess},
+	} {
+		if got := scopedChatMessage(test.text, test.history); got != test.want {
+			t.Errorf("scopedChatMessage(%q) = %q, want %q", test.text, got, test.want)
+		}
 	}
 }
 

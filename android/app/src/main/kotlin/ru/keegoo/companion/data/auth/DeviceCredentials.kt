@@ -144,7 +144,9 @@ class DeviceCredentials @Inject constructor(
         val id = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
             ?.takeIf { it.isNotBlank() && it != "9774d56d682e549c" } // old emulator constant
             ?: return null
-        val digest = MessageDigest.getInstance("SHA-256").digest("companion:$id".toByteArray())
+        // A side-by-side preview must not rotate the token of an installed Companion app.
+        val namespace = if (BuildConfig.BUILD_TYPE == "chatPreview") "companion-chat-preview" else "companion"
+        val digest = MessageDigest.getInstance("SHA-256").digest("$namespace:$id".toByteArray())
         return digest.joinToString("") { "%02x".format(it) }
     }
 

@@ -193,7 +193,7 @@ func resolveChat(mode, text string, facts []repo.ChatFact, d llm.ChatDecision, m
 		if more {
 			r.Pills = []string{chatMemoryMore, chatToday}
 		}
-	case d.Kind == "redirect":
+	case d.Kind == "redirect" || (mode == "answer" && (d.Kind == "answer" || d.Kind == "clarify") && d.Scope != "companion"):
 		r.Kind = "redirect"
 		r.Text = "Давай поговорим о тебе. Что хочешь узнать про свой день?"
 	case mode == "remember" && d.Kind == "remember":
@@ -436,8 +436,15 @@ func (g *Generator) Chat(ctx context.Context, uid string, req ChatInput) (*ChatR
 			mode = "answer"
 		}
 	}
+	message := req.Text
+	if mode == "answer" && req.Question == "" {
+		message = scopedChatMessage(req.Text, recentLines(req.History))
+		if message == "" {
+			mode = "redirect"
+		}
+	}
 	var facts []repo.ChatFact
-	input := map[string]any{"mode": mode, "source": req.Source, "message": req.Text}
+	input := map[string]any{"mode": mode, "source": req.Source, "message": message}
 	finish := func(reply ChatReply, memoryCursor int64) (*ChatReply, error) {
 		response, err := json.Marshal(reply)
 		if err != nil {

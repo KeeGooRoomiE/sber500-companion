@@ -3,6 +3,7 @@ package ru.keegoo.companion.ui
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavHostController
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.tween
@@ -25,8 +26,12 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.launch
+import ru.keegoo.companion.BuildConfig
+import ru.keegoo.companion.analytics.Events
+import ru.keegoo.companion.analytics.Events.ChatEntryPoint
 import ru.keegoo.companion.data.prefs.isOnboarded
 import ru.keegoo.companion.data.prefs.setOnboarded
+import ru.keegoo.companion.ui.chat.ChatScreen
 import ru.keegoo.companion.ui.motion.BackdropState
 import ru.keegoo.companion.ui.motion.CompanionBackdrop
 import ru.keegoo.companion.ui.motion.LocalBackdrop
@@ -37,6 +42,8 @@ import ru.keegoo.companion.ui.update.UpdateToast
 private const val ROUTE_ONBOARDING = "onboarding"
 private const val ROUTE_HOME = "home"
 private const val ROUTE_PROFILE = "profile"
+private const val ROUTE_CHAT = "chat"
+private const val CHAT_QUESTION = "chat_question"
 
 // One backdrop and one SharedTransitionLayout above NavHost: the background never
 // restarts between screens, and the orb / hero card can fly from one screen to the other.
@@ -61,7 +68,7 @@ fun CompanionNavHost() {
                 val navController = rememberNavController()
                 DisposableEffect(navController) {
                     val listener = androidx.navigation.NavController.OnDestinationChangedListener { _, dest, _ ->
-                        dest.route?.let(ru.keegoo.companion.analytics.Events::screenView)
+                        dest.route?.let(Events::screenView)
                     }
                     navController.addOnDestinationChangedListener(listener)
                     onDispose { navController.removeOnDestinationChangedListener(listener) }
@@ -97,6 +104,10 @@ fun CompanionNavHost() {
                                         navController.navigate(ROUTE_PROFILE) { launchSingleTop = true }
                                     }
                                 },
+                                onOpenChat = { question ->
+                                    val point = if (question == null) ChatEntryPoint.HomeButton else ChatEntryPoint.HomeDailyQuestion
+                                    navController.openChat(entry, point, question)
+                                },
                             )
                         }
                         composable(ROUTE_PROFILE) { entry ->
@@ -104,15 +115,36 @@ fun CompanionNavHost() {
                                 sharedScope = this@SharedTransitionLayout,
                                 animatedScope = this@composable,
                                 onBack = { if (entry.settled()) navController.popBackStack() },
+                                onOpenChat = { point -> navController.openChat(entry, point) },
+                            )
+                        }
+                        composable(ROUTE_CHAT) { entry ->
+                            val origin = navController.previousBackStackEntry
+                            val question = origin?.savedStateHandle?.get<String>(CHAT_QUESTION)
+                            ChatScreen(
+                                sharedScope = this@SharedTransitionLayout,
+                                animatedScope = this@composable,
+                                entry = if (question == null) "starter" else "daily",
+                                dailyQuestion = question,
+                                onBack = { if (entry.settled()) navController.popBackStack() },
                             )
                         }
                     }
                 }
                 // «Меня можно обновить» over every screen once the person is past onboarding
-                if (start) UpdateToast(Modifier.align(Alignment.BottomCenter))
+                if (start && BuildConfig.BUILD_TYPE != "chatPreview") {
+                    UpdateToast(Modifier.align(Alignment.BottomCenter))
+                }
             }
         }
     }
+}
+
+private fun NavHostController.openChat(entry: NavBackStackEntry, point: ChatEntryPoint, question: String? = null) {
+    if (!entry.settled()) return
+    entry.savedStateHandle[CHAT_QUESTION] = question
+    navigate(ROUTE_CHAT) { launchSingleTop = true }
+    Events.chatOpen(point)
 }
 
 /**

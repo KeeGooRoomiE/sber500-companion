@@ -41,6 +41,10 @@ func TestChatFlowOnDatabase(t *testing.T) {
 			t.Error(err)
 			return
 		}
+		if len(request.Messages) != 2 || !strings.HasSuffix(request.Messages[0].Content, "\nСообщение от пользователя:") {
+			t.Error("chat user message marker missing from the preprompt")
+			return
+		}
 		var input struct {
 			Mode    string
 			Facts   []repo.ChatFact
@@ -50,7 +54,7 @@ func TestChatFlowOnDatabase(t *testing.T) {
 			t.Error(err)
 			return
 		}
-		decision := llm.ChatDecision{Kind: "answer", Text: "Сегодня пока мало данных."}
+		decision := llm.ChatDecision{Kind: "answer", Scope: "companion", Text: "Сегодня пока мало данных."}
 		switch input.Mode {
 		case "remember":
 			decision.Kind = "remember"
