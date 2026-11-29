@@ -131,7 +131,7 @@ fun HomeScreen(
     sharedScope: SharedTransitionScope,
     animatedScope: AnimatedVisibilityScope,
     onOpenProfile: () -> Unit,
-    onOpenChat: (dailyQuestion: String?, dailyOptions: List<String>) -> Unit,
+    onOpenChat: (dailyQuestion: String?) -> Unit,
     vm: HomeViewModel = hiltViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -240,7 +240,7 @@ fun HomeScreen(
                                 // regardless of whether CheckIn sits before or after Morning.
                                 state.dailyQuestion?.let { question ->
                                     DailyQuestionBanner(modifier = rise, onClick = {
-                                        onOpenChat(question, state.dailyQuestionOptions)
+                                        onOpenChat(question)
                                     })
                                 }
                                 MorningCard(
@@ -254,7 +254,7 @@ fun HomeScreen(
                                     state = state,
                                     midday = midday,
                                     onRate = vm::rateMorning,
-                                    onOpenChat = { onOpenChat(null, emptyList()) },
+                                    onOpenChat = { onOpenChat(null) },
                                     onOpenUsageAccess = {
                                         try {
                                             context.startActivity(context.usageAccessIntent(direct = true))
@@ -419,9 +419,7 @@ private fun TopBar(
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.weight(1f),
         )
-        // The onboarding orb lands here; tapping it opens «Расскажи о себе». The poke/pulse/
-        // bubble mechanic lives only on the big orb on that screen — this one stays a plain
-        // button, small and already busy carrying the shared-element transition.
+        // The onboarding orb lands here; tapping it opens «Расскажи о себе».
         with(sharedScope) {
             CompanionOrb(
                 mode = OrbMode.Calm,

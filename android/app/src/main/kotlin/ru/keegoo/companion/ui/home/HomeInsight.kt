@@ -135,9 +135,7 @@ internal fun DailyQuestionBanner(modifier: Modifier = Modifier, onClick: () -> U
 }
 
 /**
- * A small speech bubble over the orb: the one-way "хочешь поговорить?" reaction, or the
- * nine-second idle invitation. No tail — a plain rounded card reads as a bubble clearly enough
- * at this size, and a drawn pointer would need exact anchoring this call site doesn't have.
+ * A small speech bubble over the orb.
  */
 @Composable
 internal fun OrbBubble(text: String, modifier: Modifier = Modifier) {

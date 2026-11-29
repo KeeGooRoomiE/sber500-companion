@@ -54,8 +54,8 @@ android {
         applicationId = "ru.keegoo.companion"
         minSdk = 29
         targetSdk = 35
-        versionCode = 26
-        versionName = "1.1.1"
+        versionCode = 28
+        versionName = "1.1.3"
     }
 
     signingConfigs {
@@ -100,6 +100,16 @@ android {
             buildConfigField("String", "INSTALL_SOURCE", "\"$installSource\"")
             buildConfigField("String", "RUSTORE_PUSH_PROJECT_ID", "\"$rustorePushProjectId\"")
             if (sharedKeystore != null) signingConfig = signingConfigs.getByName("shared")
+        }
+        create("chatPreview") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            applicationIdSuffix = ".chat.preview"
+            versionNameSuffix = "-chat-preview"
+            signingConfig = signingConfigs.getByName("debug")
+            buildConfigField("String", "INSTALL_SOURCE", "\"chat-preview\"")
+            buildConfigField("String", "RUSTORE_PUSH_PROJECT_ID", "\"\"")
+            resValue("string", "chat_preview_app_name", "Companion Chat Preview")
         }
     }
 

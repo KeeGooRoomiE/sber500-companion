@@ -5,8 +5,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -23,8 +21,6 @@ import ru.keegoo.companion.domain.profile.GenQuestionTextPrefix
 import ru.keegoo.companion.domain.profile.composeProfileForServer
 import ru.keegoo.companion.domain.profile.genQuestionId
 import ru.keegoo.companion.ui.home.Insights
-import ru.keegoo.companion.ui.motion.ORB_REACTION_MS
-import ru.keegoo.companion.ui.motion.resolveOrbReaction
 import javax.inject.Inject
 
 /**
@@ -66,15 +62,6 @@ class ProfileViewModel @Inject constructor(
      * with that answer folded in, both cached the same way as everything else here.
      */
     val profileSummary: StateFlow<ProfileSummaryUi> = _profileSummary
-
-    private val _orbReaction = MutableStateFlow<String?>(null)
-    /**
-     * The orb's current reaction bubble, or null when quiet. The big orb on this screen is the
-     * only one with the poke mechanic — see [onOrbFlurry] and `ui/motion/OrbGesture.kt`.
-     */
-    val orbReaction: StateFlow<String?> = _orbReaction
-    private var orbReactionJob: Job? = null
-    private var orbResolving = false
 
     init {
         viewModelScope.launch { _topApps.value = runCatching { today.weekTopApps() }.getOrDefault(emptyList()) }
@@ -129,26 +116,6 @@ class ProfileViewModel @Inject constructor(
             }
             repository.putProfile(composeProfileForServer(context.profileAnswersNow()))
             fetchProfileSummary("2")
-        }
-    }
-
-    /** Three taps on the orb inside five seconds — poking the companion, not a question to it. */
-    fun onOrbFlurry() {
-        // A phrase is being fetched: let it arrive. Cancelling here would throw away a server
-        // line whose daily slot is already spent, and fast tapping would burn all five unseen.
-        if (orbResolving) return
-        orbReactionJob?.cancel()
-        orbReactionJob = viewModelScope.launch {
-            orbResolving = true
-            val phrase = try {
-                resolveOrbReaction(context, repository)
-            } finally {
-                orbResolving = false
-            }
-            // A phrase already on screen is simply replaced by the next one.
-            _orbReaction.value = phrase
-            delay(ORB_REACTION_MS)
-            _orbReaction.value = null
         }
     }
 }

@@ -41,6 +41,10 @@ func TestChatFlowOnDatabase(t *testing.T) {
 			t.Error(err)
 			return
 		}
+		if len(request.Messages) != 2 || !strings.HasSuffix(request.Messages[0].Content, "\nСообщение от пользователя:") {
+			t.Error("chat user message marker missing from the preprompt")
+			return
+		}
 		var input struct {
 			Mode    string
 			Facts   []repo.ChatFact
@@ -50,7 +54,7 @@ func TestChatFlowOnDatabase(t *testing.T) {
 			t.Error(err)
 			return
 		}
-		decision := llm.ChatDecision{Kind: "answer", Text: "Сегодня пока мало данных.", Pills: []string{"Что было вчера?", "Что известно о моём дне?"}}
+		decision := llm.ChatDecision{Kind: "answer", Scope: "companion", Text: "Сегодня пока мало данных."}
 		switch input.Mode {
 		case "remember":
 			decision.Kind = "remember"
@@ -72,7 +76,10 @@ func TestChatFlowOnDatabase(t *testing.T) {
 				decision.ReplaceID = input.Facts[0].ID
 			}
 		}
-		content, _ := json.Marshal(decision)
+		content, _ := json.Marshal(struct {
+			llm.ChatDecision
+			Pills []string `json:"pills"`
+		}{decision, []string{"Что придумала модель?"}})
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "content": string(content)}}}, "usage": map[string]int{"prompt_tokens": 100, "completion_tokens": 35}})
 	}))
@@ -112,8 +119,12 @@ func TestChatFlowOnDatabase(t *testing.T) {
 	}
 	read := msg("read", "Что ты обо мне помнишь?")
 	post("chat", "", read, 401)
-	if got := string(post("chat", second.Token, read, 200)); !strings.Contains(got, "Пока у меня нет") {
-		t.Fatal("empty memory")
+	var emptyMemory forecast.ChatReply
+	if err := json.Unmarshal(post("chat", second.Token, read, 200), &emptyMemory); err != nil ||
+		!strings.Contains(emptyMemory.Text, "Пока у меня нет") ||
+		len(emptyMemory.Pills) != 2 || emptyMemory.Pills[1] != "Что ты обо мне помнишь?" ||
+		strings.Contains(strings.Join(emptyMemory.Pills, " "), "Что придумала модель?") {
+		t.Fatalf("unexpected empty memory reply: %+v, %v", emptyMemory, err)
 	}
 	save := msg("save", "Я хочу, чтобы ты запомнил обо мне: работаю по ночам")
 	firstReply := string(post("chat", first.Token, save, 200))

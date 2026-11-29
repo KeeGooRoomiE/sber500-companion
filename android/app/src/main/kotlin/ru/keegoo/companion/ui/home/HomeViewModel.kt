@@ -132,7 +132,6 @@ data class HomeUiState(
      * that fetched it succeeds.
      */
     val dailyQuestion: String? = null,
-    val dailyQuestionOptions: List<String> = emptyList(),
     /** Day marks counted on this phone; with [history] decides the «День 0» lines. */
     val checkIns: Int = 0,
     /** No source writes sleep and steps (no watch, band or health app). */
@@ -250,7 +249,6 @@ class HomeViewModel @Inject constructor(
         _state.update {
             it.copy(
                 dailyQuestion = text.takeIf { q -> genQuestionId(q) !in answers },
-                dailyQuestionOptions = question.options.orEmpty(),
             )
         }
     }

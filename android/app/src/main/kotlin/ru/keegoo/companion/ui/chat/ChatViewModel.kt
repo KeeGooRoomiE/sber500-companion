@@ -36,6 +36,17 @@ private const val WINDOW = PAGE * 5
 private const val STARTER = "Расскажи подробнее про сегодняшний день"
 const val CHAT_INPUT_MAX = 1000
 
+enum class ChatPill(val id: String, val label: String, val prompt: String) {
+    MoreData("more_data", "Что ещё видно?", "Что ещё видно в моих данных?"),
+    Memory("memory", "Что ты помнишь?", "Что ты обо мне помнишь?"),
+    DataAccess("data_access", "Доступные данные", "Какие данные ты видишь?"),
+    PastDays("past_days", "Прошлые дни", "Что известно о прошлых днях?"),
+    MoreMemory("more_memory", "Показать ещё", "Показать ещё"),
+    Today("today", "Мой день", "Что известно о моём дне?"),
+}
+
+private val pillsByPrompt = ChatPill.entries.associateBy(ChatPill::prompt)
+
 data class ChatState(
     val messages: List<ChatMessage> = emptyList(), // newest first, matching the reversed LazyColumn
     val older: Boolean = false,
@@ -44,7 +55,7 @@ data class ChatState(
     val openingError: Boolean = false,
     val sending: Boolean = false,
     val activeRequest: String? = null,
-    val suggestions: List<String> = emptyList(),
+    val suggestions: List<ChatPill> = emptyList(),
     val notice: String? = null,
     val jump: Long? = null,
     val jumpOffset: Int = 0,
@@ -67,7 +78,7 @@ class ChatViewModel @Inject constructor(
     private var daily: ChatMessage? = null
     private var openedEntry: Pair<String?, String?>? = null
 
-    fun open(entry: String?, question: String?, options: List<String>) {
+    fun open(entry: String?, question: String?) {
         val target = entry to question
         if (opening || openedEntry == target && mutable.value.ready) return
         opening = true
@@ -88,7 +99,7 @@ class ChatViewModel @Inject constructor(
                     val row = ChatMessage(
                         owner = user, messageKey = "question:$id", requestId = id,
                         role = "assistant", text = question, source = "daily_question", date = day,
-                        dailyId = id, pillsJson = Gson().toJson(options.take(3)),
+                        dailyId = id,
                     )
                     if (history.insert(row) > 0) Events.chatDailyQuestion(id)
                     history.byKey(user, row.messageKey)
@@ -171,7 +182,11 @@ class ChatViewModel @Inject constructor(
 
     fun jumped(seq: Long) { mutable.update { if (it.jump == seq) it.copy(jump = null) else it } }
 
-    fun send(raw: String, source: String, onStored: () -> Unit = {}) {
+    fun send(raw: String, onStored: () -> Unit) = sendMessage(raw, "typed", onStored = onStored)
+
+    fun sendPill(pill: ChatPill) = sendMessage(pill.prompt, "pill", pillId = pill.id)
+
+    private fun sendMessage(raw: String, source: String, pillId: String? = null, onStored: () -> Unit = {}) {
         val user = owner ?: return
         val text = raw.trim()
         if (user != credentials.userId || !mutable.value.ready || mutable.value.sending || text.isEmpty() ||
@@ -185,7 +200,7 @@ class ChatViewModel @Inject constructor(
                 val msg = history.enqueue(user, key, text, source, LocalDate.now().toString(), id) ?: return@launch
                 daily = null
                 onStored()
-                Events.chatRequest(msg.requestId, source, msg.previousCount, id)
+                Events.chatRequest(msg.requestId, source, msg.previousCount, id, pillId)
                 showWindow(user, null)
                 mutable.update { it.copy(jump = it.messages.firstOrNull()?.seq, suggestions = emptyList()) }
                 deliver(msg)
@@ -204,7 +219,10 @@ class ChatViewModel @Inject constructor(
         mutable.update { it.copy(sending = true) }
         viewModelScope.launch {
             try {
-                history.sent(message.owner, message.requestId)?.let { deliver(it) }
+                history.sent(message.owner, message.requestId)?.let {
+                    Events.chatRetry(it.requestId)
+                    deliver(it)
+                }
             } finally {
                 mutable.update { it.copy(sending = false) }
             }
@@ -236,7 +254,7 @@ class ChatViewModel @Inject constructor(
             check(credentials.userId == msg.owner)
             val answer = response.text.trim()
             require(answer.isNotEmpty() && answer.codePointCount(0, answer.length) <= 1_000)
-            val pills = response.pills.orEmpty().filter { it.isNotBlank() }.distinct().take(3)
+            val pills = response.pills.orEmpty().filter { it in pillsByPrompt }.distinct().take(2)
             val acceptedDaily = msg.dailyId != null && response.kind == "answer"
             history.finish(msg.owner, key, response.kind, answer, answer.lowercase(), Gson().toJson(pills), !acceptedDaily)
             if (msg.dailyId != null && !acceptedDaily) daily = question
@@ -280,7 +298,10 @@ class ChatViewModel @Inject constructor(
     }
 
     private fun setSuggestions(latest: ChatMessage?) {
-        val suggestions = daily?.pills() ?: latest?.takeIf { it.state == "done" }?.pills().orEmpty()
+        val suggestions = if (daily != null || latest?.state != "done") emptyList() else {
+            latest.pills().mapNotNull(pillsByPrompt::get).distinct().take(2)
+                .ifEmpty { listOf(ChatPill.MoreData, ChatPill.Memory) }
+        }
         mutable.update { it.copy(suggestions = suggestions) }
     }
 

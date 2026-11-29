@@ -57,7 +57,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
@@ -73,6 +72,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -85,6 +88,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.offset
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import ru.keegoo.companion.analytics.Events.ChatEntryPoint
 import ru.keegoo.companion.data.local.AppOption
 import ru.keegoo.companion.data.prefs.profileAnswers
 import ru.keegoo.companion.data.prefs.saveProfileAnswer
@@ -95,13 +99,12 @@ import ru.keegoo.companion.domain.profile.parseTime
 import ru.keegoo.companion.notifications.NotificationScheduler
 import ru.keegoo.companion.notifications.ReminderKind
 import ru.keegoo.companion.ui.home.ThinkingLines
+import ru.keegoo.companion.ui.ScreenBackButton
 import ru.keegoo.companion.ui.motion.CompanionOrb
 import ru.keegoo.companion.ui.motion.OrbBoundsTransform
 import ru.keegoo.companion.ui.motion.OrbMode
 import ru.keegoo.companion.ui.motion.SharedKeys
 import ru.keegoo.companion.ui.home.OrbBubble
-import ru.keegoo.companion.ui.motion.OrbInvitePool
-import ru.keegoo.companion.ui.motion.rememberOrbGesture
 import ru.keegoo.companion.ui.theme.AppShapes
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -113,6 +116,7 @@ import java.time.LocalTime
 
 /** How long an answered one-time question stays on screen (with «Учту ✓») before folding away. */
 private const val FOLD_AWAY_MS = 5_000L
+private const val ORB_CHAT_INVITATION = "поговорим?"
 
 // ─── Collapsing orb (Telegram-style avatar-into-the-toolbar) ─────────────────
 // Scrolling the question list far enough shrinks the orb and slides it up into a fixed bar at
@@ -146,6 +150,7 @@ fun ProfileScreen(
     sharedScope: SharedTransitionScope,
     animatedScope: AnimatedVisibilityScope,
     onBack: () -> Unit,
+    onOpenChat: (ChatEntryPoint) -> Unit,
     vm: ProfileViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -157,69 +162,17 @@ fun ProfileScreen(
     val answers = loaded.orEmpty()
     val topApps by vm.topApps.collectAsStateWithLifecycle()
     val profileSummary by vm.profileSummary.collectAsStateWithLifecycle()
-    val orbReaction by vm.orbReaction.collectAsStateWithLifecycle()
-
-    // The poke mechanic lives only on this screen's big orb — squish on every tap, a bigger
-    // "look at me" pulse every 6-9s, and a one-time invitation if nine seconds pass untouched.
-    //
-    // Squish is deliberately subtle (a 7% dip, not a 18% one) and quick to give back — the
-    // first version changed its proportions too much and took the better part of a second to
-    // settle; this reads as an instant nudge instead.
-    val orbScale = remember { Animatable(1f) }
-    // The orb's own shape-morph speed (breathing/glow/wobble) — a quick kick on every tap, on
-    // top of the squish, so the tap itself reads as something happening, not just a bounce.
-    // Held up for as long as a reaction is on screen, since that is the orb "replying".
-    val morphSpeed = remember { Animatable(1f) }
-    // How much the wobble itself spreads out — a droplet being squeezed, not just moving
-    // faster. Rises fast, settles back over the same shortened window as morphSpeed.
-    val wobbleBoost = remember { Animatable(1f) }
-    // Bumped on every tap; each change spawns one ring+fill wave in CompanionOrb (see there).
-    var waveTrigger by remember { mutableIntStateOf(0) }
-    var orbTapped by remember { mutableStateOf(false) }
-    var invitePhrase by remember { mutableStateOf<String?>(null) }
-    val onOrbTap = rememberOrbGesture(
-        onTap = {
-            orbTapped = true
-            invitePhrase = null
-            waveTrigger++
-            scope.launch {
-                orbScale.animateTo(0.93f, tween(50))
-                orbScale.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 500f))
-            }
-            scope.launch {
-                morphSpeed.animateTo(3f, tween(70))
-                morphSpeed.animateTo(1f, tween(240))
-            }
-            scope.launch {
-                wobbleBoost.animateTo(1.18f, tween(90))
-                wobbleBoost.animateTo(1f, tween(260))
-            }
-        },
-        onSingle = {}, // already on the screen a single tap would have opened — nothing to do
-        onFlurry = { vm.onOrbFlurry() },
-    )
-    // The reaction itself keeps the morph fast for as long as it is being "said" — the per-tap
-    // kick above would otherwise have decayed well before a 2.2s bubble finishes.
-    LaunchedEffect(orbReaction) {
-        if (orbReaction != null) morphSpeed.animateTo(3f, tween(80))
-        else morphSpeed.animateTo(1f, tween(240))
+    val view = LocalView.current
+    val openChat: (ChatEntryPoint) -> Unit = { point ->
+        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        onOpenChat(point)
     }
+    val orbScale = remember { Animatable(1f) }
     LaunchedEffect(Unit) {
         while (true) {
             delay(Random.nextLong(6_000, 9_000))
             orbScale.animateTo(1.14f, tween(260, easing = FastOutSlowInEasing))
             orbScale.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 180f))
-        }
-    }
-    LaunchedEffect(Unit) {
-        delay(9_000)
-        if (!orbTapped) invitePhrase = OrbInvitePool.random()
-    }
-    // The invitation fades on its own — unlike the reaction, nothing else clears it.
-    LaunchedEffect(invitePhrase) {
-        if (invitePhrase != null) {
-            delay(3_500)
-            invitePhrase = null
         }
     }
 
@@ -451,17 +404,12 @@ fun ProfileScreen(
                 .height(bars.calculateTopPadding() + ORB_BAR_HEIGHT)
                 .background(MaterialTheme.colorScheme.background.copy(alpha = collapseProgress.coerceIn(0f, 1f))),
         ) {
-            Box(
-                Modifier
+            ScreenBackButton(
+                onClick = onBack,
+                modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = 20.dp, bottom = (ORB_BAR_HEIGHT - 40.dp) / 2)
-                    .size(40.dp)
-                    .clip(AppShapes.circle)
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("←", fontSize = 22.sp, color = MaterialTheme.colorScheme.onBackground)
-            }
+                    .padding(start = 20.dp, bottom = (ORB_BAR_HEIGHT - 40.dp) / 2),
+            )
         }
 
         // The orb itself: a floating overlay so it can detach from the scrolling list and
@@ -485,19 +433,17 @@ fun ProfileScreen(
             // camera cutout rather than just shrinking in place.
             val collapsedCenterY = bars.calculateTopPadding() / 2
             val orbCenterY = expandedCenterY + (collapsedCenterY - expandedCenterY) * collapseProgress
+            val orbTop = orbCenterY - orbSize / 2
 
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .offset(y = orbCenterY - orbSize / 2),
+                    .offset(y = orbTop),
                 contentAlignment = Alignment.Center,
             ) {
                 with(sharedScope) {
                     CompanionOrb(
                         mode = OrbMode.Calm,
-                        speed = morphSpeed.value,
-                        waveTrigger = waveTrigger,
-                        wobbleBoost = wobbleBoost.value,
                         blackout = blackoutAnim.value,
                         sizeFraction = orbSizeFraction,
                         modifier = Modifier
@@ -512,28 +458,25 @@ fun ProfileScreen(
                                 scaleY = orbScale.value
                                 alpha = orbAlpha
                             }
-                            // No ripple: the tap waves CompanionOrb draws itself are the only
-                            // reaction, and the default grey ripple fought with them visually.
+                            .semantics { contentDescription = ORB_CHAT_INVITATION }
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
-                                onClick = onOrbTap,
+                                role = Role.Button,
+                                onClick = { openChat(ChatEntryPoint.ProfileOrb) },
                             ),
                     )
                 }
-                // Reaction over invitation — a flurry is itself an answer to «тапни на меня».
-                // Hidden once the orb is mostly tucked into the bar: nothing to point a speech
-                // bubble at there. Lifted 1.5x its own (measured) height above the orb's edge,
-                // not a guessed constant, so a two-line answer clears it the same as one line.
-                var bubbleHeightPx by remember { mutableFloatStateOf(0f) }
-                OrbBubbleSlot(
-                    text = (orbReaction ?: invitePhrase)?.takeIf { collapseProgress < 0.6f },
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .onSizeChanged { if (it.height > 0) bubbleHeightPx = it.height.toFloat() }
-                        .offset(y = with(density) { (-bubbleHeightPx * 1.5f).toDp() }),
-                )
             }
+            var bubbleHeightPx by remember { mutableFloatStateOf(0f) }
+            OrbChatInvitation(
+                visible = collapseProgress < 0.6f,
+                onClick = { openChat(ChatEntryPoint.ProfileInvitation) },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .onSizeChanged { if (it.height > 0) bubbleHeightPx = it.height.toFloat() }
+                    .offset(y = orbTop - with(density) { (bubbleHeightPx * 1.5f).toDp() }),
+            )
         }
     }
 }
@@ -541,14 +484,17 @@ fun ProfileScreen(
 // A plain function call: inside Box/Column a scoped AnimatedVisibility overload could get
 // picked instead of this one (same reason StatSlot in HomeStats.kt is its own function).
 @Composable
-private fun OrbBubbleSlot(text: String?, modifier: Modifier = Modifier) {
+private fun OrbChatInvitation(visible: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     AnimatedVisibility(
-        visible = text != null,
+        visible = visible,
         enter = fadeIn(tween(180)),
         exit = fadeOut(tween(150)),
         modifier = modifier,
     ) {
-        text?.let { OrbBubble(it) }
+        OrbBubble(
+            text = ORB_CHAT_INVITATION,
+            modifier = Modifier.clearAndSetSemantics {}.clickable(onClick = onClick),
+        )
     }
 }
 

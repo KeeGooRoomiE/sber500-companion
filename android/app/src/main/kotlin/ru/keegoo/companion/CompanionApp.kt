@@ -51,7 +51,7 @@ class CompanionApp : Application(), Configuration.Provider {
             RuStorePushClient.init(this, BuildConfig.RUSTORE_PUSH_PROJECT_ID, DefaultLogger())
         }
         DailyCollectWorker.schedule(this)
-        UpdateCheckWorker.schedule(this)
+        if (BuildConfig.BUILD_TYPE != "chatPreview") UpdateCheckWorker.schedule(this)
         appScope.launch { NotificationScheduler.ensureScheduled(this@CompanionApp) }
         if (BuildConfig.DEBUG) {
             // Debug: collect once on launch so /data/passive can be checked without waiting 12 h.

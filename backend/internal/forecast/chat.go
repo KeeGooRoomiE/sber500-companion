@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -39,6 +40,15 @@ type ChatReply struct {
 	Pills []string `json:"pills"`
 	Kind  string   `json:"kind"`
 }
+
+const (
+	chatMoreData   = "Что ещё видно в моих данных?"
+	chatMemory     = "Что ты обо мне помнишь?"
+	chatDataAccess = "Какие данные ты видишь?"
+	chatPastDays   = "Что известно о прошлых днях?"
+	chatMemoryMore = "Показать ещё"
+	chatToday      = "Что известно о моём дне?"
+)
 
 var chatID = regexp.MustCompile(`^[A-Za-z0-9:_-]{1,80}$`)
 var factKey = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
@@ -112,32 +122,18 @@ func chatMode(text string) string {
 	return "answer"
 }
 
-func safePills(pills []string) []string {
-	out := make([]string, 0, 3)
-	seen := map[string]bool{}
-	for _, p := range pills {
-		p = strings.Join(strings.Fields(p), " ")
-		if !strings.HasSuffix(p, "?") || seen[p] || utf8.RuneCountInString(p) > 54 ||
-			!SafeOutput(p) || chatMode(p) == "redirect" {
-			continue
-		}
-		out = append(out, p)
-		seen[p] = true
-		if len(out) == 3 {
-			break
-		}
+// Replaying an old request keeps its answer and replaces any model-written suggestions.
+func preparedChatPills(kind string, stored []string) []string {
+	switch {
+	case kind == "memory_list" && slices.Contains(stored, chatMemoryMore):
+		return []string{chatMemoryMore, chatToday}
+	case kind == "answer" && slices.Contains(stored, chatPastDays):
+		return []string{chatPastDays, chatMemory}
+	case kind == "answer" && slices.Contains(stored, chatDataAccess):
+		return []string{chatDataAccess, chatMemory}
+	default:
+		return []string{chatMoreData, chatMemory}
 	}
-	if len(out) < 2 {
-		for _, p := range []string{"Что ещё видно в моих данных?", "Что ты обо мне помнишь?"} {
-			if !seen[p] {
-				out = append(out, p)
-			}
-			if len(out) >= 2 {
-				break
-			}
-		}
-	}
-	return out
 }
 
 // The model may order this page, but cannot add, erase or paraphrase one of its facts.
@@ -184,7 +180,7 @@ type chatOutcome struct {
 }
 
 func resolveChat(mode, text string, facts []repo.ChatFact, d llm.ChatDecision, more bool) (chatOutcome, error) {
-	out := chatOutcome{reply: ChatReply{Pills: safePills(d.Pills)}}
+	out := chatOutcome{reply: ChatReply{Pills: preparedChatPills("", nil)}}
 	r := &out.reply
 	clarify := func() {
 		r.Kind = "clarify"
@@ -195,12 +191,11 @@ func resolveChat(mode, text string, facts []repo.ChatFact, d llm.ChatDecision, m
 		r.Kind = "memory_list"
 		r.Text = memoryList(facts, d.OrderedIDs)
 		if more {
-			r.Pills = []string{"Показать ещё", "Что известно о моём дне?"}
+			r.Pills = []string{chatMemoryMore, chatToday}
 		}
-	case d.Kind == "redirect":
+	case d.Kind == "redirect" || (mode == "answer" && (d.Kind == "answer" || d.Kind == "clarify") && d.Scope != "companion"):
 		r.Kind = "redirect"
 		r.Text = "Давай поговорим о тебе. Что хочешь узнать про свой день?"
-		r.Pills = safePills(nil)
 	case mode == "remember" && d.Kind == "remember":
 		f := strings.TrimSpace(d.Fact)
 		if !factKey.MatchString(d.Key) || f == "" || utf8.RuneCountInString(f) > 240 || !strings.Contains(strings.ToLower(text), strings.ToLower(f)) || !SafeOutput(f) || directiveFact.MatchString(f) {
@@ -415,6 +410,7 @@ func (g *Generator) Chat(ctx context.Context, uid string, req ChatInput) (*ChatR
 		if err = json.Unmarshal(cached, &reply); err != nil {
 			return nil, err
 		}
+		reply.Pills = preparedChatPills(reply.Kind, reply.Pills)
 		return &reply, nil
 	}
 	done := false
@@ -440,8 +436,15 @@ func (g *Generator) Chat(ctx context.Context, uid string, req ChatInput) (*ChatR
 			mode = "answer"
 		}
 	}
+	message := req.Text
+	if mode == "answer" && req.Question == "" {
+		message = scopedChatMessage(req.Text, recentLines(req.History))
+		if message == "" {
+			mode = "redirect"
+		}
+	}
 	var facts []repo.ChatFact
-	input := map[string]any{"mode": mode, "source": req.Source, "message": req.Text}
+	input := map[string]any{"mode": mode, "source": req.Source, "message": message}
 	finish := func(reply ChatReply, memoryCursor int64) (*ChatReply, error) {
 		response, err := json.Marshal(reply)
 		if err != nil {
@@ -480,9 +483,9 @@ func (g *Generator) Chat(ctx context.Context, uid string, req ChatInput) (*ChatR
 			days := data["days"].([]chatDay)
 			hasData := len(days) > 0 && days[len(days)-1].Date == today
 			if !hasData && data["checkins"].(map[string]string)[today] == "" {
-				pills := []string{"Какие данные ты видишь?", "Что ты обо мне помнишь?"}
+				pills := []string{chatDataAccess, chatMemory}
 				if len(days) > 0 {
-					pills[0] = "Что известно о прошлых днях?"
+					pills[0] = chatPastDays
 				}
 				return finish(ChatReply{
 					Kind: "answer", Pills: pills,

@@ -1,6 +1,11 @@
 package ru.keegoo.companion.ui.chat
 
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -29,6 +34,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -51,9 +58,11 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -62,17 +71,23 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.filterNotNull
+import ru.keegoo.companion.R
 import ru.keegoo.companion.data.local.chat.ChatMessage
+import ru.keegoo.companion.ui.ScreenBackButton
 import ru.keegoo.companion.ui.motion.CompanionOrb
+import ru.keegoo.companion.ui.motion.OrbBoundsTransform
 import ru.keegoo.companion.ui.motion.OrbMode
+import ru.keegoo.companion.ui.motion.SharedKeys
 import ru.keegoo.companion.ui.theme.AppShapes
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun ChatScreen(
+    sharedScope: SharedTransitionScope,
+    animatedScope: AnimatedVisibilityScope,
     entry: String?,
     dailyQuestion: String?,
     onBack: () -> Unit,
-    dailyOptions: List<String> = emptyList(),
     vm: ChatViewModel = hiltViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -82,6 +97,11 @@ fun ChatScreen(
     var area by remember { mutableStateOf(Rect.Zero) }
     val bubbles = remember { mutableStateMapOf<Long, Rect>() }
     val density = LocalDensity.current
+    // Home's avatar can be outside the lazy list's viewport when opening the chat.
+    val entranceScale by animatedScope.transition.animateFloat(
+        transitionSpec = { tween(300) },
+        label = "chatOrbEntrance",
+    ) { if (it == EnterExitState.Visible) 1f else 48f / 72f }
     val safeProgress by remember(density) {
         derivedStateOf {
             val middle = area.center.x
@@ -101,7 +121,7 @@ fun ChatScreen(
     // Shrink immediately when an answer arrives. On the way back, ease only through clear space.
     val orbProgress = minOf(motion, safeProgress)
 
-    LaunchedEffect(entry, dailyQuestion, dailyOptions) { vm.open(entry, dailyQuestion, dailyOptions) }
+    LaunchedEffect(entry, dailyQuestion) { vm.open(entry, dailyQuestion) }
     LaunchedEffect(state.jump, state.ready) {
         val anchor = state.jump ?: return@LaunchedEffect
         val index = state.messages.indexOfFirst { it.seq == anchor }
@@ -133,12 +153,11 @@ fun ChatScreen(
     Column(
         Modifier.fillMaxSize().background(colors.background).statusBarsPadding().navigationBarsPadding().imePadding(),
     ) {
-        Row(
-            Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
+        Box(
+            Modifier.fillMaxWidth().height(56.dp).padding(start = 20.dp),
+            contentAlignment = Alignment.CenterStart,
         ) {
-            TextButton(onClick = onBack) { Text("Назад") }
-            Text("Обсудим?", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(end = 12.dp))
+            ScreenBackButton(onClick = onBack)
         }
         Box(
             Modifier.fillMaxWidth().weight(1f).onGloballyPositioned { area = it.boundsInRoot() },
@@ -164,17 +183,28 @@ fun ChatScreen(
                 Modifier.align(Alignment.TopCenter).fillMaxWidth().height(22.dp)
                     .background(Brush.verticalGradient(listOf(colors.background, Color.Transparent))),
             )
-            if (area != Rect.Zero) {
+            with(sharedScope) {
+                val orb = rememberSharedContentState(SharedKeys.ORB)
                 CompanionOrb(
                     mode = if (state.activeRequest != null) OrbMode.Thinking else OrbMode.Calm,
                     modifier = Modifier.align(Alignment.TopCenter)
                         .offset(y = (-40f + 40f * orbProgress).dp)
-                        .size((28f + 44f * orbProgress).dp),
+                        .sharedElement(
+                            orb,
+                            animatedVisibilityScope = animatedScope,
+                            boundsTransform = OrbBoundsTransform,
+                        )
+                        .size((28f + 44f * orbProgress).dp)
+                        .graphicsLayer {
+                            val scale = if (orb.isMatchFound) 1f else entranceScale
+                            scaleX = scale
+                            scaleY = scale
+                        },
                 )
             }
             if (!state.ready) {
                 Box(Modifier.align(Alignment.Center)) {
-                    if (state.openingError) TextButton(onClick = { vm.open(entry, dailyQuestion, dailyOptions) }) {
+                    if (state.openingError) TextButton(onClick = { vm.open(entry, dailyQuestion) }) {
                         Text("Не удалось открыть чат. Повторить")
                     } else CircularProgressIndicator(Modifier.size(24.dp))
                 }
@@ -188,8 +218,8 @@ fun ChatScreen(
             ) {
                 state.suggestions.forEach { pill ->
                     AssistChip(
-                        onClick = { vm.send(pill, "pill") }, enabled = state.ready && !state.sending,
-                        label = { Text(pill, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        onClick = { vm.sendPill(pill) }, enabled = state.ready && !state.sending,
+                        label = { Text(pill.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     )
                 }
             }
@@ -207,13 +237,15 @@ fun ChatScreen(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
             )
             Spacer(Modifier.width(4.dp))
-            TextButton(
+            FilledIconButton(
                 onClick = {
                     val submitted = draft
-                    vm.send(submitted, "typed") { if (draft == submitted) draft = "" }
+                    vm.send(submitted) { if (draft == submitted) draft = "" }
                 },
                 enabled = state.ready && !state.sending && draft.isNotBlank(),
-            ) { Text("Отправить") }
+            ) {
+                Icon(painterResource(R.drawable.ic_chat_send), contentDescription = "Отправить сообщение")
+            }
         }
     }
 }

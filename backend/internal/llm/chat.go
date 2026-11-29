@@ -16,23 +16,29 @@ var ErrChatResponse = errors.New("invalid structured chat response")
 //go:embed prompts/chat_system.md
 var DefaultChatSystem string
 
+//go:embed prompts/chat_scope.md
+var chatScopePrompt string
+
 type ChatAttempt func(model string, started time.Time, usage openai.Usage, err error)
 
 type ChatDecision struct {
-	Kind       string   `json:"kind"`
-	Text       string   `json:"text"`
-	Pills      []string `json:"pills"`
-	Key        string   `json:"key"`
-	Fact       string   `json:"fact"`
-	ReplaceID  int64    `json:"replace_id"`
-	OrderedIDs []int64  `json:"ordered_ids"`
+	Kind       string  `json:"kind"`
+	Scope      string  `json:"scope"`
+	Text       string  `json:"text"`
+	Key        string  `json:"key"`
+	Fact       string  `json:"fact"`
+	ReplaceID  int64   `json:"replace_id"`
+	OrderedIDs []int64 `json:"ordered_ids"`
 }
 
 // The same primary and fallback chain serves chat and forecasts. Each real provider attempt
-// feeds the audit log; formatting and suggestions are produced in the same completion.
+// feeds the audit log.
 func (c *Client) Chat(ctx context.Context, system string, input []byte, observe ChatAttempt) (ChatDecision, error) {
 	req := openai.ChatCompletionRequest{
-		Messages:  []openai.ChatCompletionMessage{{Role: openai.ChatMessageRoleSystem, Content: system}, {Role: openai.ChatMessageRoleUser, Content: string(input)}},
+		Messages: []openai.ChatCompletionMessage{
+			{Role: openai.ChatMessageRoleSystem, Content: strings.TrimSpace(system) + "\n\n" + strings.TrimSpace(chatScopePrompt)},
+			{Role: openai.ChatMessageRoleUser, Content: string(input)},
+		},
 		MaxTokens: 850, Temperature: 0.3,
 	}
 	resp, _, err := c.completeObserved(ctx, req, observe)
