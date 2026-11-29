@@ -358,6 +358,7 @@
       </div>`;
     }
     const reached = sc.days_dau_reached, req = sc.dau_required_days;
+    const dau7dAvg = d.dau_7d_avg;
     const cards = [
       { label: 'День периода', value: `${sc.day} / ${sc.days}`,
         target: sc.state === 'finished' ? 'период завершён' : period,
@@ -368,17 +369,14 @@
       { label: 'DAU устойчиво', value: `${reached} / ${req}`,
         target: `дней с DAU ≥ ${nf(sc.dau_threshold)}, нужно ${req} из ${sc.days}`,
         pct: Math.min(100, reached / req * 100), ok: reached >= req, color: '#10B981' },
-      { label: 'Среднее DAU за период', value: sc.dau_avg == null ? '—' : nf(sc.dau_avg, 1),
-        target: `по ${sc.day} ${plural(sc.day, 'дню', 'дням', 'дням')} · порог ≥ ${nf(sc.dau_threshold)}`,
-        pct: sc.dau_avg == null ? 0 : Math.min(100, sc.dau_avg / sc.dau_threshold * 100),
-        ok: sc.dau_avg != null && sc.dau_avg >= sc.dau_threshold, color: '#F59E0B' },
+      { label: 'Среднее DAU за 7 дней', value: dau7dAvg == null ? '—' : nf(dau7dAvg, 1),
+        target: `порог ≥ ${nf(sc.dau_threshold)}`,
+        pct: dau7dAvg == null ? 0 : Math.min(100, dau7dAvg / sc.dau_threshold * 100),
+        ok: dau7dAvg != null && dau7dAvg >= sc.dau_threshold, color: '#F59E0B' },
       { label: 'Обращений на 1 DAU', value: sc.calls_per_dau == null ? '—' : nf(sc.calls_per_dau, 1),
         target: `по методике: запросы человека · порог ≥ ${sc.calls_target}`,
         pct: sc.calls_per_dau == null ? 0 : Math.min(100, sc.calls_per_dau / sc.calls_target * 100),
         ok: sc.calls_per_dau != null && sc.calls_per_dau >= sc.calls_target, color: '#10B981' },
-      { label: 'Дней с обращениями ≥ 10', value: `${sc.days_calls_reached} / ${sc.days}`,
-        target: `стабильность · с ≥ 35: ${sc.days_calls_reached_35}`,
-        pct: Math.min(100, sc.days_calls_reached / sc.days * 100), ok: sc.days_calls_reached >= req, color: '#6B5CE7' },
     ];
     const html = cards.map(k => `
       <div class="kpi-card ${k.ok ? 'ok-card' : 'warn-card'}">
@@ -795,7 +793,8 @@
 
   // ─── Calls by mechanic ───────────────────────────────────────────────────────
   const COMPONENT_LABELS = {
-    llm_insight: 'Орб · insight',
+    llm_insight: 'Инсайты',
+    llm_chat: 'Чат',
     llm_morning: 'Утренний прогноз',
     llm_day_review: 'Разбор дня',
     llm_followup: 'Follow-up',
