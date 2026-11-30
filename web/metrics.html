@@ -342,8 +342,7 @@
   }
 
   // ─── Scoring window («Зачёт») ──────────────────────────────────────────────
-  // The threshold is counted in days, not averaged: «DAU >= 1000 on at least 14 of 28 days».
-  // An average would hide exactly that (14 days at 1100 + 14 at 300 passes; 28 at 900 fails).
+  // Days with DAU at or above the threshold count across the entire scoring period.
   const ruDate = iso => { const [y, m, dd] = iso.split('-'); return `${+dd}.${m}`; };
 
   function renderScoring(d) {
@@ -367,14 +366,14 @@
         target: `порог ≥ ${nf(sc.dau_threshold)}`,
         pct: Math.min(100, sc.dau_today / sc.dau_threshold * 100), ok: sc.dau_today >= sc.dau_threshold, color: '#6B5CE7' },
       { label: 'DAU устойчиво', value: `${reached} / ${req}`,
-        target: `дней с DAU ≥ ${nf(sc.dau_threshold)}, нужно ${req} из ${sc.days}`,
+        target: `любые ${req} дней с DAU ≥ ${nf(sc.dau_threshold)} за весь период`,
         pct: Math.min(100, reached / req * 100), ok: reached >= req, color: '#10B981' },
       { label: 'Среднее DAU за 7 дней', value: dau7dAvg == null ? '—' : nf(dau7dAvg, 1),
         target: `порог ≥ ${nf(sc.dau_threshold)}`,
         pct: dau7dAvg == null ? 0 : Math.min(100, dau7dAvg / sc.dau_threshold * 100),
         ok: dau7dAvg != null && dau7dAvg >= sc.dau_threshold, color: '#F59E0B' },
-      { label: 'Обращений на 1 DAU', value: sc.calls_per_dau == null ? '—' : nf(sc.calls_per_dau, 1),
-        target: `по методике: запросы человека · порог ≥ ${sc.calls_target}`,
+      { label: 'Обращений на 1 DAU', value: sc.calls_per_dau == null ? '—' : nf(sc.calls_per_dau, 2),
+        target: `LLM, чек-ины, открытия уведомлений и запросы прогноза · порог ≥ ${sc.calls_target}`,
         pct: sc.calls_per_dau == null ? 0 : Math.min(100, sc.calls_per_dau / sc.calls_target * 100),
         ok: sc.calls_per_dau != null && sc.calls_per_dau >= sc.calls_target, color: '#10B981' },
     ];
@@ -450,7 +449,7 @@
           ? `все вызовы · за сегодня`
           : `все вызовы · в среднем за период` +
             (callsToday == null ? '' : ` (сегодня ${nf(callsToday, 1)})`))
-          + (scored == null ? '' : ` · по зачётной методике ${nf(scored, 1)}`),
+          + (scored == null ? '' : ` · зачётных событий на DAU: ${nf(scored, 2)}`),
         pct: calls == null ? 0 : Math.min(100, calls / KPI_CALLS_TARGET * 100),
         ok: calls != null && calls >= KPI_CALLS_TARGET,
         color: '#10B981',

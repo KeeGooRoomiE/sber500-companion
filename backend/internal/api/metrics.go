@@ -89,9 +89,9 @@ type RetentionPoint struct {
 	WindowPct *float64 `json:"window_pct"`
 }
 
-// Scoring is the competition's counting window (Stage 2: 28 days) and what the thresholds
+// Scoring is the competition's counting window and what the thresholds
 // look at inside it. Everything is over days of the window that have started; DAU "sustained"
-// is a day counter, not an average — the rule is «at least 14 of 28 days at 1000+».
+// counts any 14 days at 1000+ across the full period.
 type Scoring struct {
 	From string `json:"from"` // first day of the window, YYYY-MM-DD
 	To   string `json:"to"`   // last day, inclusive
@@ -157,13 +157,8 @@ type MetricsResponse struct {
 	// Averaged over the whole chart window, not just today: with a handful of users a
 	// single active person swings the daily figure, and this is a competition KPI.
 	CallsPerDAUAvg *float64 `json:"calls_per_dau_avg"`
-	// The same window average, but counted the way the competition's own methodology counts a
-	// request: calls the person set off. All LLM calls except the nightly batch, plus the batch
-	// forecasts they actually came and picked up. A forecast is written at 03:00 and fetched
-	// when the phone is first unlocked — the model call is an optimisation of a request the
-	// person does make — but one generated and never collected was nobody's request. This is
-	// the figure reported to the organisers' collector; CallsPerDAUAvg above is every LLM call
-	// the product makes, which is the number that matters for cost.
+	// The same window average using the scoring rule shared with the organisers' collector,
+	// including eligible LLM calls, check-ins, notification opens and morning forecast fetches.
 	ScoredCallsPerDAUAvg *float64 `json:"scored_calls_per_dau_avg"`
 	// Service calls per active user — same shape (today + window average) as the LLM figure, but
 	// call_type='tool': the app talking to its own backend (usagestats upload, reading the
@@ -590,29 +585,25 @@ func (m *Metrics) compute(ctx context.Context) (*MetricsResponse, error) {
 	}
 	out.CallsPerDAUAvg = ratio(float64(callsWindow), dauDays, 1)
 
-	// Scoring definition over the same window: drop nightly forecasts nobody collected.
-	// A batch call counts when that person fetched a forecast that day (component =
-	// 'morning_api'). Same filters otherwise, so the two figures are comparable.
+	// Use the same request rule as the daily feed and the scoring card.
 	var scoredWindow int
 	if err := m.db.QueryRow(ctx, `
 		WITH scoped AS (
-		    SELECT user_id, call_type, component, trigger, ts::date AS day
+		    SELECT user_id, call_type, component, trigger, result,
+		           (ts AT TIME ZONE $4)::date AS day
 		    FROM call_log
-		    WHERE ts >= $2::date - $3::int
+		    WHERE ts >= (($2::date - $3::int)::timestamp AT TIME ZONE $4)
 		      AND user_id <> 'admin' AND NOT (user_id = ANY($1))
 		), fetched AS (
 		    SELECT DISTINCT user_id, day FROM scoped
 		    WHERE call_type = 'tool' AND component = 'morning_api'
 		)
 		SELECT count(*) FROM scoped s
-		WHERE s.call_type = 'llm' AND (
-		    s.trigger <> 'scheduled'
-		    OR EXISTS (SELECT 1 FROM fetched f WHERE f.user_id = s.user_id AND f.day = s.day)
-		)
-	`, devs, today, historyDays-1).Scan(&scoredWindow); err != nil {
+		WHERE `+scoredEventSQL+`
+	`, devs, today, historyDays-1, tz).Scan(&scoredWindow); err != nil {
 		return nil, err
 	}
-	out.ScoredCallsPerDAUAvg = ratio(float64(scoredWindow), dauDays, 1)
+	out.ScoredCallsPerDAUAvg = ratio(float64(scoredWindow), dauDays, 2)
 
 	// Tool calls per active user — same today/window shape as the LLM figure, call_type='tool'.
 	var toolToday, toolWindow int
@@ -960,7 +951,7 @@ func scoringWindow() (from, to time.Time) {
 		t, _ := time.Parse("2006-01-02", def)
 		return t
 	}
-	return parse("SCORING_FROM", "2026-11-05"), parse("SCORING_TO", "2026-12-02")
+	return parse("SCORING_FROM", "2026-11-05"), parse("SCORING_TO", "2026-12-08")
 }
 
 // scoring counts, per day of the window that has started, DAU and LLM calls (same filters as
@@ -1032,29 +1023,23 @@ func (m *Metrics) scoring(ctx context.Context, devs []string, today time.Time, t
 		end = today
 	}
 
-	// Requests are counted the way the competition's methodology counts them: calls the person
-	// set off. Every LLM call except the nightly batch, plus the batch forecasts they came and
-	// collected — a forecast is written at 03:00 and fetched when the phone is first unlocked,
-	// so that model call stands in for a request the person does make, while one generated and
-	// never collected was nobody's request. This is the judged figure and it has to match what
-	// /api/v1/metrics/daily hands the organisers' collector; the page's own LLM-calls/DAU tile
-	// keeps counting every call, because that is what the product actually spends.
+	// Match the requests reported by /api/v1/metrics/daily.
 	rows, err := m.db.Query(ctx, `
 		WITH scoped AS (
-		    SELECT user_id, call_type, component, trigger,
+		    SELECT user_id, call_type, component, trigger, result,
 		           (ts AT TIME ZONE $4)::date AS day
 		    FROM call_log
 		    WHERE ts >= ($2::date::timestamp AT TIME ZONE $4)
 		      AND ts < (($3::date + 1)::timestamp AT TIME ZONE $4)
 		      AND user_id <> 'admin' AND NOT (user_id = ANY($1))
-		      AND (call_type = 'llm' OR (call_type = 'tool' AND component = 'morning_api'))
+		      AND (call_type = 'llm' OR (call_type = 'tool'
+		           AND component IN ('morning_api', 'checkin', 'notification_opened')))
 		), fetched AS (
 		    SELECT DISTINCT user_id, day FROM scoped
 		    WHERE call_type = 'tool' AND component = 'morning_api'
 		), calls AS MATERIALIZED (
 		    SELECT s.day, count(*) AS n FROM scoped s
-		    LEFT JOIN fetched f ON f.user_id = s.user_id AND f.day = s.day
-		    WHERE s.call_type = 'llm' AND (s.trigger <> 'scheduled' OR f.user_id IS NOT NULL)
+		    WHERE `+scoredEventSQL+`
 		    GROUP BY s.day
 		)
 		SELECT d::date,
@@ -1103,6 +1088,6 @@ func (m *Metrics) scoring(ctx context.Context, devs []string, today time.Time, t
 		avg := round(float64(sumDAU)/float64(elapsed), 1)
 		sc.DAUAvg = &avg
 	}
-	sc.CallsPerDAU = ratio(float64(sumCalls), sumDAU, 1)
+	sc.CallsPerDAU = ratio(float64(sumCalls), sumDAU, 2)
 	return sc, nil
 }

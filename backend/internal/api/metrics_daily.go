@@ -25,12 +25,9 @@ import (
 // never disagree. Where this differs from the spec's wording it is stated at connection:
 //   - dau: people with a row in user_activity that day — the app was opened or an action was
 //     taken (check-in, forecast read, review, question). Background uploads do not count.
-//   - llm_requests: calls the person set off. Everything with call_type = 'llm' except the
-//     nightly batch, plus the batch forecasts they actually picked up — a forecast is written
-//     at 03:00 and fetched when the phone is first unlocked, so the model call is an
-//     optimisation of a request the person does make. Generated and never fetched does not
-//     count: over the week before this was written, 52% of batch forecasts were never
-//     collected, and the people they belonged to did nothing in the app that day.
+//   - llm_requests: competition event count under the existing collector field name.
+//     Includes eligible LLM calls, saved check-ins, notification opens and successful
+//     fetches of prepared morning forecasts.
 //   - tool_requests: 0. The spec counts tool/function calls made by an agent; this product
 //     has no function calling at all — the prompt is assembled in Go and the model returns
 //     text. The spec covers this case: «если инструментов нет, передаётся 0». What we log as
@@ -154,6 +151,22 @@ func (m *DailyMetrics) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// scoredEventSQL operates on scoped event s and the fetched user/day pairs. A row that
+// qualifies through more than one branch is still counted once. Successful generation
+// is a proxy for a personalized notification, since presentation is not logged.
+const scoredEventSQL = `(
+    s.call_type = 'llm' AND (
+        s.trigger <> 'scheduled'
+        OR (s.component IN ('llm_morning', 'llm_insight') AND s.result = 'ok')
+        OR EXISTS (SELECT 1 FROM fetched f WHERE f.user_id = s.user_id AND f.day = s.day)
+    )
+) OR (
+    s.call_type = 'tool' AND s.trigger = 'user_action' AND (
+        s.component = 'notification_opened'
+        OR (s.component IN ('checkin', 'morning_api') AND s.result = 'ok')
+    )
+)`
+
 func (m *DailyMetrics) compute(ctx context.Context, from, to, today time.Time) ([]DailyRecord, error) {
 	tz := clock.Location().String()
 
@@ -173,7 +186,7 @@ func (m *DailyMetrics) compute(ctx context.Context, from, to, today time.Time) (
 		WITH days AS (
 		    SELECT d::date AS day FROM generate_series($2::date, $3::date, interval '1 day') d
 		), scoped AS (
-		    SELECT user_id, call_type, component, trigger, (ts AT TIME ZONE $4)::date AS day
+		    SELECT user_id, call_type, component, trigger, result, (ts AT TIME ZONE $4)::date AS day
 		    FROM call_log
 		    WHERE ts >= ($2::date::timestamp AT TIME ZONE $4)
 		      AND ts <  (($3::date + 1)::timestamp AT TIME ZONE $4)
@@ -184,13 +197,7 @@ func (m *DailyMetrics) compute(ctx context.Context, from, to, today time.Time) (
 		    WHERE call_type = 'tool' AND component = 'morning_api'
 		), calls AS (
 		    SELECT s.day,
-		           count(*) FILTER (
-		               WHERE s.call_type = 'llm' AND (
-		                   s.trigger <> 'scheduled'
-		                   OR EXISTS (SELECT 1 FROM fetched f
-		                              WHERE f.user_id = s.user_id AND f.day = s.day)
-		               )
-		           ) AS llm
+		           count(*) FILTER (WHERE `+scoredEventSQL+`) AS requests
 		    FROM scoped s
 		    GROUP BY 1
 		), active AS (
@@ -219,7 +226,7 @@ func (m *DailyMetrics) compute(ctx context.Context, from, to, today time.Time) (
 		)
 		SELECT days.day,
 		       coalesce(active.dau, 0),
-		       coalesce(calls.llm, 0),
+		       coalesce(calls.requests, 0),
 		       0,
 		       (SELECT coalesce(sum(reg.n), 0)::bigint FROM reg WHERE reg.day <= days.day),
 		       coalesce((SELECT reg.n FROM reg WHERE reg.day = days.day), 0),

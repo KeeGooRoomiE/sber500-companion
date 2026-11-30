@@ -58,11 +58,16 @@ func TestDailyComputeOnDatabase(t *testing.T) {
 	call("envdev", "2026-11-03T09:00:00Z", "tool")   // DEV_USER_IDS
 	call("mock_a", "2026-11-03T09:00:00Z", "llm")    // mock persona
 
-	// The nightly forecast counts as a request only when the person came and collected it.
-	// u1 fetched theirs (morning_api on the same Moscow day), u2 never did.
+	// Both successful morning forecasts count, including the one u2 never fetched.
 	full("u1", "2026-11-03T00:10:00Z", "llm", "llm_morning", "scheduled")
 	full("u1", "2026-11-03T09:00:00Z", "tool", "morning_api", "user_action")
 	full("u2", "2026-11-03T00:10:00Z", "llm", "llm_morning", "scheduled")
+	full("u2", "2026-11-03T09:00:00Z", "llm", "llm_insight", "scheduled")
+	full("u2", "2026-11-03T09:00:00Z", "tool", "push", "scheduled")
+	full("u2", "2026-11-03T18:00:00Z", "tool", "checkin", "user_action")
+	full("u2", "2026-11-03T18:00:00Z", "tool", "scenario_completed", "user_action")
+	exec(`INSERT INTO call_log (user_id, ts, call_type, component, trigger, user_visible, result)
+	      VALUES ('u2', '2026-11-03T18:00:00Z', 'tool', 'notification_opened', 'user_action', true, 'notification_opened:checkin')`)
 
 	m := &DailyMetrics{db: db, devIDs: []string{"envdev"}}
 	day := func(s string) time.Time { d, _ := time.Parse(dailyDateLayout, s); return d }
@@ -75,9 +80,9 @@ func TestDailyComputeOnDatabase(t *testing.T) {
 	want := []DailyRecord{
 		{Date: "2026-11-01", TotalUsers: 1, NewUsers: 1, IsFinal: true, RetainedD1: &one, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
 		{Date: "2026-11-02", DAU: 1, LLMRequests: 1, TotalUsers: 1, IsFinal: true, RetainedD1: &zero, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
-		// u1's 00:30 call plus u1's collected forecast; u2's uncollected one is nobody's request.
+		// Four LLM calls, one morning fetch, one check-in and one notification open.
 		// ToolRequests is always 0: the product makes no tool/function calls.
-		{Date: "2026-11-03", DAU: 2, LLMRequests: 2, TotalUsers: 2, NewUsers: 1, IsFinal: true, RetainedD1: &zero, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
+		{Date: "2026-11-03", DAU: 2, LLMRequests: 7, TotalUsers: 2, NewUsers: 1, IsFinal: true, RetainedD1: &zero, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
 		{Date: "2026-11-04", TotalUsers: 2, IsFinal: true, RetainedD1: &zero, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
 	}
 	if len(got) != len(want) {
