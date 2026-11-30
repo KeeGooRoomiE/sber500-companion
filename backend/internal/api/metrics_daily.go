@@ -27,7 +27,7 @@ import (
 //     taken (check-in, forecast read, review, question). Background uploads do not count.
 //   - llm_requests: competition event count under the existing collector field name.
 //     Includes eligible LLM calls, saved check-ins, notification opens and successful
-//     fetches of prepared morning forecasts.
+//     fetches of prepared morning forecasts, plus chat redirects resolved without a model.
 //   - tool_requests: 0. The spec counts tool/function calls made by an agent; this product
 //     has no function calling at all — the prompt is assembled in Go and the model returns
 //     text. The spec covers this case: «если инструментов нет, передаётся 0». What we log as
@@ -163,7 +163,7 @@ const scoredEventSQL = `(
 ) OR (
     s.call_type = 'tool' AND s.trigger = 'user_action' AND (
         s.component = 'notification_opened'
-        OR (s.component IN ('checkin', 'morning_api') AND s.result = 'ok')
+        OR (s.component IN ('checkin', 'morning_api', 'chat_redirect') AND s.result = 'ok')
     )
 )`
 

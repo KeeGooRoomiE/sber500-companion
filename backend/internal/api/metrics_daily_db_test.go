@@ -65,6 +65,7 @@ func TestDailyComputeOnDatabase(t *testing.T) {
 	full("u2", "2026-11-03T09:00:00Z", "llm", "llm_insight", "scheduled")
 	full("u2", "2026-11-03T09:00:00Z", "tool", "push", "scheduled")
 	full("u2", "2026-11-03T18:00:00Z", "tool", "checkin", "user_action")
+	full("u2", "2026-11-03T18:00:00Z", "tool", "chat_redirect", "user_action")
 	full("u2", "2026-11-03T18:00:00Z", "tool", "scenario_completed", "user_action")
 	exec(`INSERT INTO call_log (user_id, ts, call_type, component, trigger, user_visible, result)
 	      VALUES ('u2', '2026-11-03T18:00:00Z', 'tool', 'notification_opened', 'user_action', true, 'notification_opened:checkin')`)
@@ -80,9 +81,9 @@ func TestDailyComputeOnDatabase(t *testing.T) {
 	want := []DailyRecord{
 		{Date: "2026-11-01", TotalUsers: 1, NewUsers: 1, IsFinal: true, RetainedD1: &one, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
 		{Date: "2026-11-02", DAU: 1, LLMRequests: 1, TotalUsers: 1, IsFinal: true, RetainedD1: &zero, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
-		// Four LLM calls, one morning fetch, one check-in and one notification open.
+		// Four LLM calls, a morning fetch, a check-in, a notification open and a chat redirect.
 		// ToolRequests is always 0: the product makes no tool/function calls.
-		{Date: "2026-11-03", DAU: 2, LLMRequests: 7, TotalUsers: 2, NewUsers: 1, IsFinal: true, RetainedD1: &zero, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
+		{Date: "2026-11-03", DAU: 2, LLMRequests: 8, TotalUsers: 2, NewUsers: 1, IsFinal: true, RetainedD1: &zero, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
 		{Date: "2026-11-04", TotalUsers: 2, IsFinal: true, RetainedD1: &zero, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
 	}
 	if len(got) != len(want) {

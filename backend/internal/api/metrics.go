@@ -158,7 +158,7 @@ type MetricsResponse struct {
 	// single active person swings the daily figure, and this is a competition KPI.
 	CallsPerDAUAvg *float64 `json:"calls_per_dau_avg"`
 	// The same window average using the scoring rule shared with the organisers' collector,
-	// including eligible LLM calls, check-ins, notification opens and morning forecast fetches.
+	// including eligible LLM calls, check-ins, notification opens, morning forecast fetches and chat redirects.
 	ScoredCallsPerDAUAvg *float64 `json:"scored_calls_per_dau_avg"`
 	// Service calls per active user — same shape (today + window average) as the LLM figure, but
 	// call_type='tool': the app talking to its own backend (usagestats upload, reading the
@@ -1033,7 +1033,7 @@ func (m *Metrics) scoring(ctx context.Context, devs []string, today time.Time, t
 		      AND ts < (($3::date + 1)::timestamp AT TIME ZONE $4)
 		      AND user_id <> 'admin' AND NOT (user_id = ANY($1))
 		      AND (call_type = 'llm' OR (call_type = 'tool'
-		           AND component IN ('morning_api', 'checkin', 'notification_opened')))
+		           AND component IN ('morning_api', 'checkin', 'notification_opened', 'chat_redirect')))
 		), fetched AS (
 		    SELECT DISTINCT user_id, day FROM scoped
 		    WHERE call_type = 'tool' AND component = 'morning_api'

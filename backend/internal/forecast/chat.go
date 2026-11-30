@@ -461,7 +461,20 @@ func (g *Generator) Chat(ctx context.Context, uid string, req ChatInput) (*ChatR
 		if err != nil {
 			return nil, err
 		}
-		return finish(out.reply, 0)
+		reply, err := finish(out.reply, 0)
+		if err != nil {
+			return nil, err
+		}
+		g.callLog.Log(ctx, analytics.CallEvent{
+			UserID:      uid,
+			Timestamp:   time.Now(),
+			CallType:    analytics.CallTypeTool,
+			Component:   analytics.ComponentChatRedirect,
+			Trigger:     analytics.TriggerUserAction,
+			UserVisible: true,
+			Result:      "ok",
+		})
+		return reply, nil
 	}
 	if mode == "memory_list" {
 		facts, err = g.chat.Facts(ctx, uid, cursor, 400)

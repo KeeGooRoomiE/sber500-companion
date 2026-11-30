@@ -33,6 +33,7 @@ const (
 	ComponentMorningAPI         Component = "morning_api"
 	ComponentScenarioCompleted  Component = "scenario_completed"
 	ComponentNotificationOpened Component = "notification_opened"
+	ComponentChatRedirect       Component = "chat_redirect"
 	// ComponentPush is a server-sent notification (RuStore Push), logged per recipient.
 	ComponentPush Component = "push"
 

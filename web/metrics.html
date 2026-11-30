@@ -373,7 +373,7 @@
         pct: dau7dAvg == null ? 0 : Math.min(100, dau7dAvg / sc.dau_threshold * 100),
         ok: dau7dAvg != null && dau7dAvg >= sc.dau_threshold, color: '#F59E0B' },
       { label: 'Обращений на 1 DAU', value: sc.calls_per_dau == null ? '—' : nf(sc.calls_per_dau, 2),
-        target: `LLM, чек-ины, открытия уведомлений и запросы прогноза · порог ≥ ${sc.calls_target}`,
+        target: `LLM, чек-ины, открытия уведомлений, запросы прогноза и редиректы чата · порог ≥ ${sc.calls_target}`,
         pct: sc.calls_per_dau == null ? 0 : Math.min(100, sc.calls_per_dau / sc.calls_target * 100),
         ok: sc.calls_per_dau != null && sc.calls_per_dau >= sc.calls_target, color: '#10B981' },
     ];
