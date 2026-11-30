@@ -54,6 +54,9 @@ func TestChatFlowOnDatabase(t *testing.T) {
 			t.Error(err)
 			return
 		}
+		if strings.Contains(input.Message, "выбрать телефон") {
+			t.Error("off-topic sentence reached the model")
+		}
 		decision := llm.ChatDecision{Kind: "answer", Scope: "companion", Text: "Сегодня пока мало данных."}
 		switch input.Mode {
 		case "remember":
@@ -158,6 +161,9 @@ func TestChatFlowOnDatabase(t *testing.T) {
 	starter.Source = "starter"
 	if got := string(post("chat", first.Token, starter, 200)); !strings.Contains(got, "мало данных") || attempts.Load() != calls {
 		t.Fatal("empty observations")
+	}
+	if got := string(post("chat", first.Token, msg("mixed", "Помоги выбрать телефон. Как со сном?"), 200)); !strings.Contains(got, "мало данных") || attempts.Load() != calls+1 {
+		t.Fatal("mixed message lost the question about sleep")
 	}
 	var charged int32
 	if err := db.QueryRow(ctx, "SELECT count(*) FROM chat_model_usage WHERE user_id IN ($1,$2)", first.UserID, second.UserID).Scan(&charged); err != nil || charged != attempts.Load() {

@@ -84,15 +84,27 @@ func worthFallback(err error) bool {
 
 // complete walks the model chain, returning the response and the model that produced it.
 func (c *Client) complete(ctx context.Context, req openai.ChatCompletionRequest) (openai.ChatCompletionResponse, string, error) {
-	return c.completeObserved(ctx, req, nil)
+	return c.completeObserved(ctx, req, 0, nil)
 }
 
-func (c *Client) completeObserved(ctx context.Context, req openai.ChatCompletionRequest, observe ChatAttempt) (openai.ChatCompletionResponse, string, error) {
+func (c *Client) completeObserved(ctx context.Context, req openai.ChatCompletionRequest, attemptTimeout time.Duration, observe ChatAttempt) (openai.ChatCompletionResponse, string, error) {
 	var lastErr error
 	for i, m := range c.models {
+		if err := ctx.Err(); err != nil {
+			lastErr = err
+			break
+		}
 		req.Model = m
 		started := time.Now()
-		resp, err := c.ai.CreateChatCompletion(ctx, req)
+		attemptCtx := ctx
+		cancel := func() {}
+		if attemptTimeout > 0 {
+			attemptCtx, cancel = context.WithTimeout(ctx, attemptTimeout)
+		}
+		resp, err := c.ai.CreateChatCompletion(attemptCtx, req)
+		// A model can exhaust its own time while the caller still has time for a fallback.
+		timedOut := errors.Is(attemptCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil
+		cancel()
 		if observe != nil {
 			observe(m, started, resp.Usage, err)
 		}
@@ -103,7 +115,7 @@ func (c *Client) completeObserved(ctx context.Context, req openai.ChatCompletion
 			return resp, m, nil
 		}
 		lastErr = err
-		if !worthFallback(err) || i == len(c.models)-1 {
+		if ctx.Err() != nil || (!timedOut && !worthFallback(err)) || i == len(c.models)-1 {
 			break
 		}
 		slog.Warn("llm: model failed, trying next", "model", m, "err", err)

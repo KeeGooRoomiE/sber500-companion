@@ -2,10 +2,14 @@ package llm
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"testing"
+	"time"
 
 	openai "github.com/sashabaranov/go-openai"
 )
@@ -50,5 +54,35 @@ func TestChainSkipsPrimaryWhenEmpty(t *testing.T) {
 	}
 	if c.Model() != "primary-model" {
 		t.Errorf("Model() = %q, want the primary", c.Model())
+	}
+}
+
+func TestChatAttemptTimeoutLeavesTimeForFallback(t *testing.T) {
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req openai.ChatCompletionRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+			return
+		}
+		if req.Model == "slow" {
+			<-r.Context().Done()
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"ok"}}]}`)
+	}))
+	defer provider.Close()
+	t.Setenv("LLM_BASE_URL", provider.URL)
+	t.Setenv("LLM_MODEL", "slow")
+	t.Setenv("LLM_FALLBACK_MODELS", "fast")
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	var outcomes []error
+	_, model, err := NewClient().completeObserved(ctx, openai.ChatCompletionRequest{}, 500*time.Millisecond, func(_ string, _ time.Time, _ openai.Usage, err error) {
+		outcomes = append(outcomes, err)
+	})
+	if err != nil || model != "fast" || len(outcomes) != 2 || !errors.Is(outcomes[0], context.DeadlineExceeded) || outcomes[1] != nil {
+		t.Fatalf("model=%q err=%v outcomes=%v", model, err, outcomes)
 	}
 }

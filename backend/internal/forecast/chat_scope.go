@@ -11,11 +11,13 @@ var chatPersonal = regexp.MustCompile(` (я|мне|меня|мной|мой|мо
 var chatActivity = regexp.MustCompile(` (работ[а-яё]*|смен[а-яё]*|уч[её]б[а-яё]*|уч[еи]л[а-яё]*|урок[а-яё]*|заняти[а-яё]*|хобби|увлечени[а-яё]*|трениров[а-яё]*|прогул[а-яё]*|план[а-яё]*) `)
 var chatTime = regexp.MustCompile(` (сколько|время|времен[а-яё]*|час(?:а|ов|ы)?|минут[а-яё]*|подсч[её]т[а-яё]*|распредел[а-яё]*|расписани[а-яё]*|ночью|ночами) `)
 var chatTracking = regexp.MustCompile(` (уч[её]т[а-яё]*|учитыва[а-яё]*|учт[а-яё]*|счита[а-яё]*|подсч[её]т[а-яё]*|разбор[а-яё]*|статистик[а-яё]*) `)
+var chatPersonalState = regexp.MustCompile(` (устал|устала|усталость|разбит[а-яё]*|без сил|нет сил|сил нет|сонлив[а-яё]*|тревож[а-яё]*|бодрост[а-яё]*|вымота[а-яё]*) `)
+var chatShortObservation = regexp.MustCompile(`^(?:как (?:со сном|со шагами|с шагами|с экранным временем|спалось|прош[её]л день|прошла неделя)|что по (?:сну|шагам|экранному времени)|сколько (?:шагов|экранного времени)|(?:совсем )?не выспал(?:ся|ась))(?: (?:сегодня|вчера|позавчера|за неделю))?$`)
 var chatAdviceRequest = regexp.MustCompile(` (посоветуй|посоветуешь|порекомендуй|порекомендуешь|дай совет|можешь дать совет|подскажи как|что попробовать|что мне попробовать|как мне) `)
 var chatAdviceGoal = regexp.MustCompile(` (раньше|позже|меньше|больше|чаще|реже|улучш[а-яё]*|сократ[а-яё]*|залипа[а-яё]*|налад[а-яё]*|сниз[а-яё]*|увелич[а-яё]*) `)
 var chatAdviceFollowup = regexp.MustCompile(`^(?:и )?(?:что (?:мне )?(?:посоветуешь|порекомендуешь|попробовать|изменить|сделать|делать)(?: дальше)?|(?:дай|можешь дать) совет|(?:есть|можешь дать) какой нибудь совет|как (?:мне |это )?(?:улучшить|изменить|исправить))(?: пожалуйста)?$`)
 var chatActivityDetail = regexp.MustCompile(`^(?:(?:сегодня|вчера|завтра|обычно) )?(?:у меня|я (?:сегодня|вчера|завтра|обычно)) `)
-var chatFollowup = regexp.MustCompile(`^(а (вчера|сегодня|позавчера|утром|вечером|на прошлой неделе)|почему|как так|подробнее|что это значит|сравни с (вчера|прошлой неделей))$`)
+var chatFollowup = regexp.MustCompile(`^(?:а )?(?:вчера|сегодня|позавчера|утром|вечером|на прошлой неделе|в (?:понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье)|почему(?: ты так (?:думаешь|считаешь))?|как так|подробнее|можно подробнее|расскажи подробнее|что это значит|как это понять|что с этим делать|что можно улучшить|сравни с (?:вчера|прошлой неделей))$`)
 var chatTone = regexp.MustCompile(`^(?:пожалуйста )?(?:говори|отвечай|обращайся)(?: (?:ко мне|со мной))? (?:на (?:ты|вы)|в (?:мужском|женском|среднем) роде)(?: пожалуйста)?$`)
 var chatSentenceEnd = regexp.MustCompile(`[.!?]+(?:[ \t]+|$)|[\r\n]+`)
 
@@ -28,6 +30,9 @@ func chatWords(text string) string {
 func isChatObservation(part string) bool {
 	words := " " + part + " "
 	personal := chatPersonal.MatchString(words)
+	if chatShortObservation.MatchString(part) || personal && chatPersonalState.MatchString(words) {
+		return true
+	}
 	if chatObservation.MatchString(words) && (personal || chatAdviceRequest.MatchString(words) && chatAdviceGoal.MatchString(words)) {
 		return true
 	}
@@ -56,7 +61,7 @@ func scopedChatMessage(text string, history []ChatLine) string {
 	related := false
 	for i, part := range parts {
 		words[i] = chatWords(part)
-		observations[i] = isChatObservation(words[i])
+		observations[i] = !isExplicitOffTopic(strings.ToLower(strings.Join(strings.Fields(part), " "))) && isChatObservation(words[i])
 		related = related || observations[i]
 	}
 	hasContext := related

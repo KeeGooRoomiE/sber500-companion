@@ -42,6 +42,8 @@ type ChatReply struct {
 }
 
 const (
+	chatLLMTimeout = 16 * time.Second
+
 	chatMoreData   = "Что ещё видно в моих данных?"
 	chatMemory     = "Что ты обо мне помнишь?"
 	chatDataAccess = "Какие данные ты видишь?"
@@ -108,7 +110,7 @@ func recentLines(lines []ChatLine) []ChatLine {
 func chatMode(text string) string {
 	t := strings.ToLower(strings.Join(strings.Fields(text), " "))
 	switch {
-	case unrelatedTask.MatchString(t) || shoppingTask.MatchString(t):
+	case isExplicitOffTopic(t):
 		return "redirect"
 	case t == "показать ещё" || t == "показать еще":
 		return "more"
@@ -120,6 +122,10 @@ func chatMode(text string) string {
 		return "memory_list"
 	}
 	return "answer"
+}
+
+func isExplicitOffTopic(text string) bool {
+	return unrelatedTask.MatchString(text) || shoppingTask.MatchString(text)
 }
 
 // Replaying an old request keeps its answer and replaces any model-written suggestions.
@@ -437,10 +443,12 @@ func (g *Generator) Chat(ctx context.Context, uid string, req ChatInput) (*ChatR
 		}
 	}
 	message := req.Text
-	if mode == "answer" && req.Question == "" {
+	if (mode == "answer" || mode == "redirect") && req.Question == "" {
 		message = scopedChatMessage(req.Text, recentLines(req.History))
 		if message == "" {
 			mode = "redirect"
+		} else {
+			mode = "answer"
 		}
 	}
 	var facts []repo.ChatFact
@@ -538,7 +546,7 @@ func (g *Generator) Chat(ctx context.Context, uid string, req ChatInput) (*ChatR
 	}
 	// Once the provider has started, finish the leased request even if the phone loses
 	// connectivity. The retry can then retrieve the receipt without buying another answer.
-	lctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), llmTimeout)
+	lctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), chatLLMTimeout)
 	defer cancel()
 	decision, err := g.llm.Chat(lctx, system, payload, func(model string, start time.Time, usage openai.Usage, callErr error) {
 		e := analytics.CallEvent{UserID: uid, Timestamp: start, CallType: analytics.CallTypeLLM, Component: analytics.ComponentLLMChat, Trigger: analytics.TriggerUserAction, UserVisible: true, Result: "ok", LatencyMs: time.Since(start).Milliseconds()}

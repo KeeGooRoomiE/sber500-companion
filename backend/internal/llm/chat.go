@@ -13,6 +13,8 @@ import (
 
 var ErrChatResponse = errors.New("invalid structured chat response")
 
+const chatAttemptTimeout = 10 * time.Second
+
 //go:embed prompts/chat_system.md
 var DefaultChatSystem string
 
@@ -41,7 +43,7 @@ func (c *Client) Chat(ctx context.Context, system string, input []byte, observe 
 		},
 		MaxTokens: 850, Temperature: 0.3,
 	}
-	resp, _, err := c.completeObserved(ctx, req, observe)
+	resp, _, err := c.completeObserved(ctx, req, chatAttemptTimeout, observe)
 	if err != nil {
 		return ChatDecision{}, err
 	}
