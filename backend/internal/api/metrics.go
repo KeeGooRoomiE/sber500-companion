@@ -666,15 +666,26 @@ func (m *Metrics) compute(ctx context.Context) (*MetricsResponse, error) {
 		return nil, err
 	}
 
-	// Check-in rate per day, over the same window as the DAU chart.
+	// Aggregate each side before joining to avoid pairing every active user with every check-in.
 	ciRows, err := m.db.Query(ctx, `
-		SELECT d::date,
-		       count(DISTINCT a.user_id) AS active,
-		       count(DISTINCT c.user_id) AS checked
+		WITH active AS (
+		    SELECT date, count(DISTINCT user_id) AS n
+		    FROM user_activity
+		    WHERE date BETWEEN $2::date - $3::int AND $2::date
+		      AND NOT (user_id = ANY($1))
+		    GROUP BY date
+		), checked AS (
+		    SELECT date, count(DISTINCT user_id) AS n
+		    FROM checkins
+		    WHERE date BETWEEN $2::date - $3::int AND $2::date
+		      AND NOT (user_id = ANY($1))
+		    GROUP BY date
+		)
+		SELECT d::date, coalesce(a.n, 0), coalesce(c.n, 0)
 		FROM generate_series($2::date - $3::int, $2::date, interval '1 day') d
-		LEFT JOIN user_activity a ON a.date = d::date AND NOT (a.user_id = ANY($1))
-		LEFT JOIN checkins      c ON c.date = d::date AND NOT (c.user_id = ANY($1))
-		GROUP BY d ORDER BY d
+		LEFT JOIN active a ON a.date = d::date
+		LEFT JOIN checked c ON c.date = d::date
+		ORDER BY d
 	`, devs, today, historyDays-1)
 	if err != nil {
 		return nil, err
