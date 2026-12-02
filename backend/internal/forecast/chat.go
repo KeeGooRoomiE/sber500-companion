@@ -289,6 +289,42 @@ type chatDay struct {
 	HourlyScreen  []int    `json:"screen_minutes_by_hour,omitempty"`
 }
 
+func starterSummary(day *chatDay, hasCheckIn, hasHistory bool) ChatReply {
+	reply := ChatReply{Kind: "answer", Pills: preparedChatPills("", nil)}
+	var details []string
+	if day != nil {
+		if day.Screen != nil {
+			details = append(details, fmt.Sprintf("Экранное время — %d мин", *day.Screen))
+		}
+		if day.Unlocks != nil {
+			details = append(details, fmt.Sprintf("Разблокировки — %d", *day.Unlocks))
+		}
+		if day.Steps != nil {
+			details = append(details, fmt.Sprintf("Шаги — %d", *day.Steps))
+		}
+		if day.Sleep != nil {
+			details = append(details, fmt.Sprintf("Запись о сне — %d мин", *day.Sleep))
+		}
+	}
+	if len(details) > 0 {
+		reply.Text = "Вот сводка за сегодня.\n" + strings.Join(details, "\n")
+		if hasCheckIn {
+			reply.Text += "\nЕсть и твоя отметка о дне."
+		}
+		return reply
+	}
+	if hasCheckIn {
+		reply.Text = "За сегодня вижу твою отметку о дне. Измерений пока мало, чтобы дополнить её цифрами."
+		return reply
+	}
+	reply.Text = "За сегодня у меня пока мало данных для разбора. Когда появятся наблюдения, сможем обсудить, как идёт день."
+	reply.Pills = []string{chatDataAccess, chatMemory}
+	if hasHistory {
+		reply.Pills[0] = chatPastDays
+	}
+	return reply
+}
+
 func (g *Generator) chatData(ctx context.Context, uid string, req ChatInput) (map[string]any, error) {
 	day := clock.Today()
 	if req.Date != "" {
@@ -452,6 +488,7 @@ func (g *Generator) Chat(ctx context.Context, uid string, req ChatInput) (*ChatR
 		}
 	}
 	var facts []repo.ChatFact
+	var starterFallback *ChatReply
 	input := map[string]any{"mode": mode, "source": req.Source, "message": message}
 	finish := func(reply ChatReply, memoryCursor int64) (*ChatReply, error) {
 		response, err := json.Marshal(reply)
@@ -502,17 +539,16 @@ func (g *Generator) Chat(ctx context.Context, uid string, req ChatInput) (*ChatR
 		if req.Source == "starter" && mode == "answer" {
 			today := data["today"].(string)
 			days := data["days"].([]chatDay)
-			hasData := len(days) > 0 && days[len(days)-1].Date == today
-			if !hasData && data["checkins"].(map[string]string)[today] == "" {
-				pills := []string{chatDataAccess, chatMemory}
-				if len(days) > 0 {
-					pills[0] = chatPastDays
-				}
-				return finish(ChatReply{
-					Kind: "answer", Pills: pills,
-					Text: "За сегодня у меня пока мало данных для разбора. Когда появятся наблюдения, сможем обсудить, как идёт день.",
-				}, 0)
+			var snapshot *chatDay
+			if len(days) > 0 && days[len(days)-1].Date == today {
+				snapshot = &days[len(days)-1]
 			}
+			hasCheckIn := data["checkins"].(map[string]string)[today] != ""
+			reply := starterSummary(snapshot, hasCheckIn, len(days) > 0)
+			if snapshot == nil && !hasCheckIn {
+				return finish(reply, 0)
+			}
+			starterFallback = &reply
 		}
 		input["observations"] = data
 		input["history"] = recentLines(req.History)
@@ -533,6 +569,9 @@ func (g *Generator) Chat(ctx context.Context, uid string, req ChatInput) (*ChatR
 	if !ok {
 		if mode == "memory_list" {
 			return memoryFallback()
+		}
+		if starterFallback != nil {
+			return finish(*starterFallback, 0)
 		}
 		return nil, ErrBudget
 	}
@@ -573,6 +612,10 @@ func (g *Generator) Chat(ctx context.Context, uid string, req ChatInput) (*ChatR
 		if mode == "memory_list" && ctx.Err() == nil {
 			return memoryFallback()
 		}
+		if starterFallback != nil && ctx.Err() == nil {
+			slog.Warn("chat starter used saved observations after model error", "error_type", fmt.Sprintf("%T", err))
+			return finish(*starterFallback, 0)
+		}
 		// Provider messages can echo input; the API logs only a stable error category.
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return nil, err
@@ -588,6 +631,10 @@ func (g *Generator) Chat(ctx context.Context, uid string, req ChatInput) (*ChatR
 		return nil, errors.New("chat provider unavailable")
 	}
 	out, err := resolveChat(mode, req.Text, facts, decision, cursor != 0)
+	if starterFallback != nil && (err != nil || out.reply.Kind != "answer") {
+		slog.Warn("chat starter used saved observations after output validation", "kind", out.reply.Kind)
+		return finish(*starterFallback, 0)
+	}
 	if err != nil {
 		return nil, err
 	}

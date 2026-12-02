@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/KeeGooRoomiE/sber500-companion/backend/internal/analytics"
+	"github.com/KeeGooRoomiE/sber500-companion/backend/internal/clock"
 	"github.com/KeeGooRoomiE/sber500-companion/backend/internal/forecast"
 	"github.com/KeeGooRoomiE/sber500-companion/backend/internal/llm"
 	"github.com/KeeGooRoomiE/sber500-companion/backend/internal/prompts"
@@ -47,6 +48,7 @@ func TestChatFlowOnDatabase(t *testing.T) {
 		}
 		var input struct {
 			Mode    string
+			Source  string
 			Facts   []repo.ChatFact
 			Message string
 		}
@@ -83,6 +85,9 @@ func TestChatFlowOnDatabase(t *testing.T) {
 			llm.ChatDecision
 			Pills []string `json:"pills"`
 		}{decision, []string{"Что придумала модель?"}})
+		if input.Source == "starter" {
+			content = []byte("Ответ без JSON")
+		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "content": string(content)}}}, "usage": map[string]int{"prompt_tokens": 100, "completion_tokens": 35}})
 	}))
@@ -164,6 +169,18 @@ func TestChatFlowOnDatabase(t *testing.T) {
 	}
 	if got := string(post("chat", first.Token, msg("mixed", "Помоги выбрать телефон. Как со сном?"), 200)); !strings.Contains(got, "мало данных") || attempts.Load() != calls+1 {
 		t.Fatal("mixed message lost the question about sleep")
+	}
+	starter.ID = "start_with_observations"
+	starter.Date = clock.Today().Format("2006-01-02")
+	screen, steps := 42, 960
+	post("data/passive", first.Token, PassiveDataRequest{Date: starter.Date, ScreenMin: &screen, Steps: &steps}, 204)
+	calls = attempts.Load()
+	fallback := string(post("chat", first.Token, starter, 200))
+	if !strings.Contains(fallback, "42 мин") || !strings.Contains(fallback, "960") || attempts.Load() != calls+1 {
+		t.Fatal("starter with observations failed after invalid model response")
+	}
+	if got := string(post("chat", first.Token, starter, 200)); got != fallback || attempts.Load() != calls+1 {
+		t.Fatal("starter fallback was not replayed")
 	}
 	var charged int32
 	if err := db.QueryRow(ctx, "SELECT count(*) FROM chat_model_usage WHERE user_id IN ($1,$2)", first.UserID, second.UserID).Scan(&charged); err != nil || charged != attempts.Load() {
