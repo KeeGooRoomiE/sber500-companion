@@ -50,13 +50,13 @@ func TestDailyComputeOnDatabase(t *testing.T) {
 		      VALUES ($1, $2::timestamptz, $3, $4, $5, true, 'ok')`, user, ts, typ, component, trigger)
 	}
 	call := func(user, ts, typ string) { full(user, ts, typ, "x", "user_action") }
-	call("u1", "2026-11-02T20:30:00Z", "llm")        // 23:30 Moscow, the 2nd
-	call("u1", "2026-11-02T21:30:00Z", "llm")        // 00:30 Moscow, the 3rd
-	call("u2", "2026-11-03T09:00:00Z", "background") // neither llm nor tool
-	call("admin", "2026-11-03T09:00:00Z", "llm")     // operator
-	call("dbdev", "2026-11-03T09:00:00Z", "llm")     // debug build
-	call("envdev", "2026-11-03T09:00:00Z", "tool")   // DEV_USER_IDS
-	call("mock_a", "2026-11-03T09:00:00Z", "llm")    // mock persona
+	full("u1", "2026-11-02T20:30:00Z", "llm", "llm_chat", "user_action")    // 23:30 Moscow, the 2nd
+	full("u1", "2026-11-02T21:30:00Z", "llm", "llm_chat", "user_action")    // 00:30 Moscow, the 3rd
+	call("u2", "2026-11-03T09:00:00Z", "background")                        // neither llm nor tool
+	call("admin", "2026-11-03T09:00:00Z", "llm")                            // operator
+	full("dbdev", "2026-11-03T09:00:00Z", "llm", "llm_chat", "user_action") // debug build
+	call("envdev", "2026-11-03T09:00:00Z", "tool")                          // DEV_USER_IDS
+	call("mock_a", "2026-11-03T09:00:00Z", "llm")                           // mock persona
 
 	// Both successful morning forecasts count, including the one u2 never fetched.
 	full("u1", "2026-11-03T00:10:00Z", "llm", "llm_morning", "scheduled")
@@ -80,10 +80,10 @@ func TestDailyComputeOnDatabase(t *testing.T) {
 	zero, one := 0, 1
 	want := []DailyRecord{
 		{Date: "2026-11-01", TotalUsers: 1, NewUsers: 1, IsFinal: true, RetainedD1: &one, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
-		{Date: "2026-11-02", DAU: 1, LLMRequests: 1, TotalUsers: 1, IsFinal: true, RetainedD1: &zero, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
+		{Date: "2026-11-02", DAU: 1, LLMRequests: 1, TotalUsers: 1, NewActiveUsers: 1, IsFinal: true, RetainedD1: &zero, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
 		// Four LLM calls, a morning fetch, a check-in, a notification open and a chat redirect.
 		// ToolRequests is always 0: the product makes no tool/function calls.
-		{Date: "2026-11-03", DAU: 2, LLMRequests: 8, TotalUsers: 2, NewUsers: 1, IsFinal: true, RetainedD1: &zero, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
+		{Date: "2026-11-03", DAU: 2, LLMRequests: 8, TotalUsers: 2, NewUsers: 1, NewActiveUsers: 1, IsFinal: true, RetainedD1: &zero, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
 		{Date: "2026-11-04", TotalUsers: 2, IsFinal: true, RetainedD1: &zero, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
 	}
 	if len(got) != len(want) {
@@ -93,6 +93,12 @@ func TestDailyComputeOnDatabase(t *testing.T) {
 		if !reflect.DeepEqual(got[i], want[i]) {
 			t.Errorf("day %d:\n got  %+v\n want %+v", i, got[i], want[i])
 		}
+	}
+
+	// A narrower export must not re-activate u1 on the day of a repeat action.
+	narrow, err := m.compute(ctx, day("2026-11-03"), day("2026-11-03"), today)
+	if err != nil || len(narrow) != 1 || narrow[0].NewActiveUsers != 1 {
+		t.Fatalf("first activity with clipped range: %+v, err %v", narrow, err)
 	}
 
 	// Today is still open.
