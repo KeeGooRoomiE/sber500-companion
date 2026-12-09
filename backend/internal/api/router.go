@@ -53,6 +53,9 @@ func Mount(r chi.Router, d Deps) {
 
 		r.Method(http.MethodGet, "/metrics", metricsH)
 		r.Method(http.MethodOptions, "/metrics", metricsH)
+		behaviourH := NewUserBehaviour(d.DB, d.DevUserIDs)
+		r.Method(http.MethodGet, "/user-behaviour", behaviourH)
+		r.Method(http.MethodOptions, "/user-behaviour", behaviourH)
 		// Daily numbers for the programme's collector: Bearer token, aggregates only, 30 rpm per IP
 		// (their spec asks for at least 10).
 		r.With(httprate.Limit(30, time.Minute, httprate.WithKeyFuncs(httprate.KeyByRealIP), httprate.WithLimitHandler(rateLimited))).

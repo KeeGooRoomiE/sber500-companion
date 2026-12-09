@@ -34,6 +34,7 @@ PostgreSQL (на VPS) — вся серверная персистентност
 Web (GitHub Pages)
   ├── index.html   — лендинг (APK, описание)
   ├── metrics.html — живые метрики (тянет GET /api/v1/metrics)
+  ├── user-behaviour/ — поведенческие агрегаты (GET /api/v1/user-behaviour, кэш 20 минут)
   └── privacy.html — политика конфиденциальности
 ```
 
@@ -58,6 +59,7 @@ Web (GitHub Pages)
 | POST | `/event` | продуктовые события (напр. `notification_opened:*`) |
 | GET | `/version` | последняя версия APK (для in-app «обновиться») |
 | GET | `/metrics` | **публичные агрегаты** (без auth, CORS) — для `metrics.html` |
+| GET | `/user-behaviour` | **публичные обезличенные агрегаты** по механикам, активности и когортам; данные сегодня и полные исторические дни, кэш 20 минут |
 | GET | `/health` | healthcheck |
 
 Админ (локальный порт на сервере, наружу не торчит): `/admin/prompts/*` — list/push/activate/reset
