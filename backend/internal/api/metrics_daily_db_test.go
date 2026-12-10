@@ -51,7 +51,7 @@ func TestDailyComputeOnDatabase(t *testing.T) {
 	}
 	call := func(user, ts, typ string) { full(user, ts, typ, "x", "user_action") }
 	full("u1", "2026-11-02T20:30:00Z", "llm", "llm_chat", "user_action")    // 23:30 Moscow, the 2nd
-	full("u1", "2026-11-02T21:30:00Z", "llm", "llm_chat", "user_action")    // 00:30 Moscow, the 3rd
+	full("u1", "2026-11-02T21:30:00Z", "llm", "llm_explore", "user_action") // 00:30 Moscow, the 3rd
 	call("u2", "2026-11-03T09:00:00Z", "background")                        // neither llm nor tool
 	call("admin", "2026-11-03T09:00:00Z", "llm")                            // operator
 	full("dbdev", "2026-11-03T09:00:00Z", "llm", "llm_chat", "user_action") // debug build
@@ -70,6 +70,14 @@ func TestDailyComputeOnDatabase(t *testing.T) {
 	exec(`INSERT INTO call_log (user_id, ts, call_type, component, trigger, user_visible, result)
 	      VALUES ('u2', '2026-11-03T18:00:00Z', 'tool', 'notification_opened', 'user_action', true, 'notification_opened:checkin')`)
 
+	// A provider fallback after Moscow midnight belongs to the original chat request.
+	exec(`INSERT INTO chat_requests (user_id, request_id, fingerprint, source)
+	      VALUES ('u1', 'chat-1', decode('aa', 'hex'), 'typed'),
+	             ('u2', 'redirect', decode('bb', 'hex'), 'pill')`)
+	exec(`INSERT INTO chat_model_usage (user_id, request_id, model, prompt_tokens, completion_tokens, created_at)
+	      VALUES ('u1', 'chat-1', 'primary', 0, 0, '2026-11-02T20:30:00Z'),
+	             ('u1', 'chat-1', 'fallback', 10, 5, '2026-11-02T21:00:00Z')`)
+
 	m := &DailyMetrics{db: db, devIDs: []string{"envdev"}}
 	day := func(s string) time.Time { d, _ := time.Parse(dailyDateLayout, s); return d }
 	today := day("2026-11-25")
@@ -80,10 +88,10 @@ func TestDailyComputeOnDatabase(t *testing.T) {
 	zero, one := 0, 1
 	want := []DailyRecord{
 		{Date: "2026-11-01", TotalUsers: 1, NewUsers: 1, IsFinal: true, RetainedD1: &one, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
-		{Date: "2026-11-02", DAU: 1, LLMRequests: 1, TotalUsers: 1, NewActiveUsers: 1, IsFinal: true, RetainedD1: &zero, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
+		{Date: "2026-11-02", DAU: 1, LLMRequests: 1, TotalUsers: 1, NewActiveUsers: 1, NewAIDAU: 1, NewAIUsers: 1, NewLLMRequests: 1, IsFinal: true, RetainedD1: &zero, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
 		// Four LLM calls, a morning fetch, a check-in, a notification open and a chat redirect.
 		// ToolRequests is always 0: the product makes no tool/function calls.
-		{Date: "2026-11-03", DAU: 2, LLMRequests: 8, TotalUsers: 2, NewUsers: 1, NewActiveUsers: 1, IsFinal: true, RetainedD1: &zero, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
+		{Date: "2026-11-03", DAU: 2, LLMRequests: 8, TotalUsers: 2, NewUsers: 1, NewActiveUsers: 1, NewAIDAU: 1, NewLLMRequests: 1, IsFinal: true, RetainedD1: &zero, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
 		{Date: "2026-11-04", TotalUsers: 2, IsFinal: true, RetainedD1: &zero, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
 	}
 	if len(got) != len(want) {
@@ -97,7 +105,8 @@ func TestDailyComputeOnDatabase(t *testing.T) {
 
 	// A narrower export must not re-activate u1 on the day of a repeat action.
 	narrow, err := m.compute(ctx, day("2026-11-03"), day("2026-11-03"), today)
-	if err != nil || len(narrow) != 1 || narrow[0].NewActiveUsers != 1 {
+	if err != nil || len(narrow) != 1 || narrow[0].NewActiveUsers != 1 ||
+		narrow[0].NewAIUsers != 0 || narrow[0].NewAIDAU != 1 || narrow[0].NewLLMRequests != 1 {
 		t.Fatalf("first activity with clipped range: %+v, err %v", narrow, err)
 	}
 

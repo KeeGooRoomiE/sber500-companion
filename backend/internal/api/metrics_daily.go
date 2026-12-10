@@ -35,6 +35,9 @@ import (
 //     prepared forecast, saving a check-in), which the spec excludes by name.
 //   - total_users / new_users: users by registration date.
 //   - new_active_users: people on the Moscow date of their first logged core action.
+//   - new_ai_dau / new_ai_users / new_llm_requests: alternative Disrupt methodology.
+//     Counts distinct chat requests with a provider attempt and successful explicit
+//     follow-up, Explore and weekly review calls. First use looks across all history.
 //   - retained_dN: users registered on this date and active on exactly date + N.
 //     The value is null until the activity date closes.
 //
@@ -61,6 +64,9 @@ type DailyRecord struct {
 	TotalUsers     int    `json:"total_users"`
 	NewUsers       int    `json:"new_users"`
 	NewActiveUsers int    `json:"new_active_users"`
+	NewAIDAU       int    `json:"new_ai_dau"`
+	NewAIUsers     int    `json:"new_ai_users"`
+	NewLLMRequests int    `json:"new_llm_requests"`
 	RetainedD1     *int   `json:"retained_d1"`
 	RetainedD3     *int   `json:"retained_d3"`
 	RetainedD7     *int   `json:"retained_d7"`
@@ -223,6 +229,35 @@ func (m *DailyMetrics) compute(ctx context.Context, from, to, today time.Time) (
 		    SELECT day, count(*) AS n FROM first_action
 		    WHERE day BETWEEN $2::date AND $3::date
 		    GROUP BY day
+		), ai_actions AS (
+		    SELECT u.user_id, (min(u.created_at) AT TIME ZONE $4)::date AS day
+		    FROM chat_model_usage u
+		    JOIN chat_requests r USING (user_id, request_id)
+		    WHERE u.created_at < (($3::date + 1)::timestamp AT TIME ZONE $4)
+		      AND NOT (u.user_id = ANY($1))
+		      AND r.source IN ('typed', 'pill', 'starter')
+		    GROUP BY u.user_id, u.request_id
+		    UNION ALL
+		    SELECT user_id, (ts AT TIME ZONE $4)::date AS day
+		    FROM call_log
+		    WHERE ts < (($3::date + 1)::timestamp AT TIME ZONE $4)
+		      AND NOT (user_id = ANY($1))
+		      AND call_type = 'llm' AND user_visible AND result = 'ok'
+		      AND (
+		          (trigger = 'user_action' AND component IN ('llm_explore', 'llm_weekly'))
+		          OR (trigger = 'followup' AND component = 'llm_followup')
+		      )
+		), ai_daily AS (
+		    SELECT day, count(DISTINCT user_id) AS dau, count(*) AS requests
+		    FROM ai_actions
+		    WHERE day BETWEEN $2::date AND $3::date
+		    GROUP BY day
+		), ai_first AS (
+		    SELECT min(day) AS day FROM ai_actions GROUP BY user_id
+		), ai_new AS (
+		    SELECT day, count(*) AS n FROM ai_first
+		    WHERE day BETWEEN $2::date AND $3::date
+		    GROUP BY day
 		), registered AS (
 		    SELECT id, (created_at AT TIME ZONE $4)::date AS day
 		    FROM users WHERE NOT (id = ANY($1))
@@ -249,6 +284,9 @@ func (m *DailyMetrics) compute(ctx context.Context, from, to, today time.Time) (
 		       (SELECT coalesce(sum(reg.n), 0)::bigint FROM reg WHERE reg.day <= days.day),
 		       coalesce((SELECT reg.n FROM reg WHERE reg.day = days.day), 0),
 		       coalesce(new_active.n, 0),
+		       coalesce(ai_daily.dau, 0),
+		       coalesce(ai_new.n, 0),
+		       coalesce(ai_daily.requests, 0),
 		       CASE WHEN days.day + 1  < $5::date THEN coalesce(retention.d1, 0)  END,
 		       CASE WHEN days.day + 3  < $5::date THEN coalesce(retention.d3, 0)  END,
 		       CASE WHEN days.day + 7  < $5::date THEN coalesce(retention.d7, 0)  END,
@@ -257,6 +295,8 @@ func (m *DailyMetrics) compute(ctx context.Context, from, to, today time.Time) (
 		LEFT JOIN calls  ON calls.day  = days.day
 		LEFT JOIN active ON active.day = days.day
 		LEFT JOIN new_active ON new_active.day = days.day
+		LEFT JOIN ai_daily ON ai_daily.day = days.day
+		LEFT JOIN ai_new ON ai_new.day = days.day
 		LEFT JOIN retention ON retention.day = days.day
 		ORDER BY days.day`, excluded, from, to, tz, today)
 	if err != nil {
@@ -269,7 +309,8 @@ func (m *DailyMetrics) compute(ctx context.Context, from, to, today time.Time) (
 		var day time.Time
 		var rec DailyRecord
 		if err := rows.Scan(&day, &rec.DAU, &rec.LLMRequests, &rec.ToolRequests, &rec.TotalUsers, &rec.NewUsers,
-			&rec.NewActiveUsers, &rec.RetainedD1, &rec.RetainedD3, &rec.RetainedD7, &rec.RetainedD14); err != nil {
+			&rec.NewActiveUsers, &rec.NewAIDAU, &rec.NewAIUsers, &rec.NewLLMRequests,
+			&rec.RetainedD1, &rec.RetainedD3, &rec.RetainedD7, &rec.RetainedD14); err != nil {
 			return nil, err
 		}
 		rec.Date = day.Format(dailyDateLayout)
