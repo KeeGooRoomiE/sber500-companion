@@ -1,0 +1,1112 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="../icon-candidates/b-pearl.webp" type="image/webp">
+  <title>Демо Companion</title>
+  <script>
+    document.documentElement.classList.toggle('render', new URLSearchParams(location.search).has('render'));
+  </script>
+  <style>
+    @font-face {
+      font-family: Roboto;
+      src: url("../screens/fonts/roboto-cyrillic.woff2") format("woff2");
+      font-weight: 100 900;
+      font-display: swap;
+      unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+    }
+    @font-face {
+      font-family: Roboto;
+      src: url("../screens/fonts/roboto-latin.woff2") format("woff2");
+      font-weight: 100 900;
+      font-display: swap;
+      unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122, U+2212;
+    }
+    :root {
+      color-scheme: dark;
+      --ink: #f7f5ff;
+      --muted: #a7a0b7;
+      --accent: #c7b9ff;
+      --brand: #6b5ce7;
+      --phone-ink: #1a1525;
+      --phone-muted: #59536f;
+      --phone-bg: #f7f6ff;
+      --sample: #e8e1ff;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Roboto, system-ui, sans-serif;
+      background: #100e17;
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    :focus-visible { outline: 2px solid #d5c9ff; outline-offset: 4px; }
+
+    .player { width: min(100% - 48px, 1280px); margin: 0 auto; padding: 28px 0; }
+    .player-header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+    .player-header img { width: 32px; height: 32px; }
+    .player-header h1 { font-size: 19px; line-height: 1.2; margin: 0; font-weight: 650; }
+    .player-header p { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
+    .viewport {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      overflow: hidden;
+      isolation: isolate;
+      border-radius: 22px;
+      background: #000;
+      box-shadow: 0 0 0 1px #ffffff18;
+    }
+    .viewport:fullscreen, .render .viewport {
+      height: 100vh;
+      height: 100dvh;
+      border-radius: 0;
+      box-shadow: none;
+    }
+    .render .player { width: 100%; padding: 0; }
+    .render .player-header, .render .controls, .render .scenes { display: none; }
+    .stage {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      transform: translate(-50%, -50%) scale(var(--stage-scale, .5));
+      isolation: isolate;
+      background: #000;
+    }
+
+    .device {
+      position: absolute;
+      top: 88px;
+      left: 266px;
+      width: 428px;
+      height: 904px;
+      padding: 10px;
+      border-radius: 53px;
+      background: linear-gradient(135deg, #706880, #221e2f 32%, #0c0a14 73%, #494054);
+      box-shadow: 0 38px 80px #0806138c, 0 0 0 1px #997fba5e, inset 0 0 0 2px #efe9fd26;
+      transform-origin: 50% 87%;
+    }
+    .device::after {
+      content: "";
+      position: absolute;
+      right: -4px;
+      top: 220px;
+      width: 4px;
+      height: 92px;
+      border-radius: 0 3px 3px 0;
+      background: #665a78;
+    }
+    .device-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      border-radius: 44px;
+      background: var(--phone-bg);
+      color: var(--phone-ink);
+    }
+    .camera, .gesture { position: absolute; z-index: 8; left: 50%; transform: translateX(-50%); }
+    .camera {
+      top: 12px;
+      width: 13px;
+      height: 13px;
+      background: #121019;
+      border-radius: 50%;
+      box-shadow: inset 0 0 0 2px #242031;
+    }
+    .gesture {
+      bottom: 10px;
+      width: 104px;
+      height: 4px;
+      border-radius: 4px;
+      background: currentColor;
+      opacity: .52;
+    }
+    .device-inner[data-dark="true"] { color: #faf5ff; }
+    .phone-screen {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      color: var(--phone-ink);
+      background: var(--phone-bg);
+    }
+    .phone-status {
+      position: absolute;
+      z-index: 2;
+      top: 13px;
+      left: 23px;
+      right: 23px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: inherit;
+      font-size: 15px;
+      font-weight: 600;
+    }
+    .status-icons { display: flex; align-items: center; gap: 7px; }
+    .signal {
+      width: 14px;
+      height: 12px;
+      clip-path: polygon(0 100%, 100% 0, 100% 100%);
+      background: currentColor;
+    }
+    .battery {
+      position: relative;
+      width: 22px;
+      height: 12px;
+      border: 1px solid currentColor;
+      border-radius: 3px;
+    }
+    .battery::before { content: ""; position: absolute; inset: 2px; border-radius: 1px; background: currentColor; }
+    .battery::after { content: ""; position: absolute; right: -3px; top: 3px; width: 2px; height: 4px; background: currentColor; }
+
+    .lock {
+      color: #faf4ff;
+      background:
+        radial-gradient(ellipse at 92% 91%, #6350a9, transparent 60%),
+        radial-gradient(ellipse at 1% 66%, #4d397f, transparent 62%),
+        linear-gradient(151deg, #161330 22%, #241d4d 62%, #33235b);
+    }
+    .lock-orbit {
+      position: absolute;
+      top: 348px;
+      left: -153px;
+      width: 721px;
+      height: 432px;
+      border-radius: 50%;
+      border: 1px solid #ecddff28;
+      box-shadow: 0 0 0 28px #d8c9ff15, 0 0 0 59px #d8c9ff0b, 0 0 0 96px #d8c9ff07;
+      transform: rotate(-54deg);
+    }
+    .lock-date { position: absolute; top: 95px; left: 0; width: 100%; text-align: center; font-size: 17px; }
+    .lock-time {
+      position: absolute;
+      top: 120px;
+      left: 0;
+      width: 100%;
+      text-align: center;
+      font-size: 110px;
+      font-weight: 230;
+      letter-spacing: -.075em;
+      font-variant-numeric: tabular-nums;
+      color: #e9dcff;
+    }
+    .lock-note {
+      position: absolute;
+      top: 290px;
+      left: 20px;
+      width: calc(100% - 40px);
+      overflow: hidden;
+      border-radius: 21px;
+      background: #efebf9;
+      box-shadow: 0 12px 30px #170f3750;
+      color: #221d2c;
+    }
+    .lock-note-copy {
+      width: 368px;
+      padding: 17px 18px 18px;
+    }
+    .note-meta { display: flex; gap: 8px; align-items: center; font-size: 13px; color: #514861; }
+    .note-meta img { width: 20px; height: 20px; border-radius: 5px; }
+    .note-meta time { margin-left: auto; }
+    .lock-note strong { display: block; margin: 9px 0 4px; font-size: 17px; }
+    .lock-note p, .forecast p { margin: 0; font-size: 17px; line-height: 1.43; }
+    .lock-unlock {
+      position: absolute;
+      bottom: 45px;
+      left: 0;
+      right: 0;
+      text-align: center;
+      color: #e9e2f3;
+      font-size: 14px;
+    }
+
+    .home-waves { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .home-body { position: relative; padding: 48px 20px 24px; display: grid; gap: 16px; }
+    .home-top { display: flex; align-items: flex-start; justify-content: space-between; padding-top: 4px; }
+    .home-top h2 { margin: 0; font-weight: 300; font-size: 34px; line-height: 42px; letter-spacing: -.5px; }
+    .orb-slot {
+      display: block;
+      width: 48px;
+      height: 48px;
+      flex: none;
+    }
+    .home-top .orb-slot { margin-top: 4px; }
+    .shared-orb { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 4; pointer-events: none; }
+    .forecast {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 20px;
+      border-radius: 20px;
+      color: white;
+      background: linear-gradient(var(--forecast-angle, 130deg), #6b5ce7, #8b7cf8);
+    }
+    .forecast .label { font-size: 12px; font-weight: 600; color: #ffffffbf; }
+    .forecast p { margin: 0; font-size: 16px; line-height: 24px; }
+    .forecast small { padding: 2px 0; font-size: 14px; font-weight: 600; color: #ffffffe6; }
+    .forecast .midday { display: grid; gap: 6px; }
+    .chat-entry {
+      align-self: flex-start;
+      padding: 10px 16px;
+      border-radius: 14px;
+      border: 1px solid #ffffff80;
+      background: #ffffff29;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .metric-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .metric {
+      display: grid;
+      gap: 2px;
+      min-width: 0;
+      padding: 14px 12px;
+      border-radius: 16px;
+      background: #e8e8e9;
+      color: var(--phone-ink);
+      box-shadow: 0 1px 3px #31235326;
+    }
+    .metric.standout { color: var(--brand); background: #f0effd; }
+    .metric::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      margin-bottom: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .metric strong { white-space: nowrap; font-size: 20px; line-height: 26px; }
+    .metric span { color: #6e6a85; font-size: 11px; letter-spacing: .05em; text-transform: uppercase; }
+    .home-card { display: grid; gap: 12px; padding: 20px; border-radius: 20px; background: white; }
+    .home-card h3 { margin: 0; font-size: 14px; font-weight: 500; line-height: 20px; }
+    .timeline-heading, .history-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .timeline-heading > span { color: #6e6a85; font-size: 11px; }
+    .chart { display: flex; height: 64px; gap: 2px; align-items: end; }
+    .chart span {
+      flex: 1;
+      height: max(2px, calc(var(--bar) * 100% / 60));
+      background: #6b5ce78c;
+      border-radius: 3px 3px 0 0;
+    }
+    .chart .current-hour { background: var(--brand); }
+    .chart .empty-hour { background: #6b5ce724; }
+    .chart-axis { display: flex; justify-content: space-between; margin-top: 4px; color: #6e6a85; font-size: 11px; }
+    .native-actions { display: flex; gap: 10px; }
+    .native-pill {
+      display: grid;
+      place-items: center;
+      flex: 1;
+      min-height: 42px;
+      padding: 5px 8px;
+      border: 1px solid var(--brand);
+      border-radius: 14px;
+      color: var(--brand);
+      text-align: center;
+      font-size: 14px;
+      font-weight: 620;
+    }
+    .native-pill.filled { background: var(--brand); color: white; }
+    .history-heading h3 { margin: 0; font-size: 20px; font-weight: 600; line-height: 26px; }
+    .history-heading .native-pill { flex: initial; padding-inline: 16px; }
+    .history-panel { margin-top: 10px; padding: 12px 16px; border-radius: 16px; background: #ffffffd9; }
+    .history-panel strong { color: var(--brand); font-size: 12px; font-weight: 500; }
+    .history-panel p { margin: 4px 0 0; font-size: 14px; line-height: 20px; }
+
+    .review { background: transparent; }
+    .scrim { position: absolute; inset: 0; background: #00000047; }
+    .review-sheet {
+      position: absolute;
+      inset: auto 10px 34px;
+      padding: 20px;
+      border-radius: 28px;
+      background: #fff;
+    }
+    .review-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+    .review-title h2 { font-size: 20px; line-height: 26px; margin: 0; font-weight: 600; }
+    .close-icon, .back-icon {
+      display: grid;
+      flex: none;
+      place-items: center;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: #f0eeff;
+      color: var(--phone-ink);
+      font-size: 18px;
+    }
+    .review-sheet p { font-size: 16px; line-height: 24px; margin: 0; }
+    .review-sheet h3 { color: #6e6a85; margin: 22px 0 12px; font-size: 12px; font-weight: 500; }
+    .evidence { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; }
+    .evidence > span { color: #6e6a85; font-weight: 700; }
+    .evidence strong { display: block; font-size: 14px; line-height: 20px; font-weight: 600; }
+    .evidence small { display: block; color: #6e6a85; font-size: 12px; line-height: 16px; }
+    .review-questions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .review-questions span { padding: 8px 14px; border-radius: 999px; background: #f0eeff; font-size: 14px; font-weight: 600; }
+    .review-foot { display: flex; align-items: center; gap: 8px; margin-top: 18px; }
+    .review-foot > span:first-child { flex: 1; color: #6e6a85; font-size: 14px; font-weight: 600; }
+    .review-foot .native-pill { flex: initial; border-radius: 999px; padding: 7px 12px; min-height: 0; font-size: 12px; }
+
+    .chat .back-icon { position: absolute; top: 52px; left: 18px; width: 40px; height: 40px; }
+    .chat .orb-slot { position: absolute; top: 100px; left: calc(50% - 36px); width: 72px; height: 72px; }
+    .thread {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 92px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      gap: 11px;
+      min-height: 200px;
+    }
+    .bubble {
+      align-self: flex-start;
+      max-width: 87%;
+      padding: 12px 14px;
+      font-size: 17px;
+      line-height: 1.42;
+      background: #efebf6;
+      border-radius: 17px;
+    }
+    .bubble.mine { align-self: flex-end; color: #2f1e65; background: #e6deff; }
+    .thinking { padding: 13px; width: 50px; height: 45px; }
+    .spinner { display: block; width: 18px; height: 18px; border: 2px solid #d5caed; border-top-color: #6b5ce7; border-radius: 50%; }
+    .chat-form {
+      position: absolute;
+      left: 13px;
+      right: 13px;
+      bottom: 25px;
+      display: grid;
+      grid-template-columns: 1fr 50px;
+      gap: 7px;
+      align-items: center;
+    }
+    .composer {
+      min-height: 48px;
+      display: flex;
+      align-items: center;
+      padding: 8px 13px;
+      border: 1px solid #91869f;
+      border-radius: 15px;
+      font-size: 16px;
+      color: var(--phone-muted);
+    }
+    .composer[data-typing="true"] { color: var(--phone-ink); border-color: #8372bc; }
+    .send {
+      display: grid;
+      place-items: center;
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      background: var(--brand);
+      color: white;
+      font-size: 23px;
+    }
+    .tap {
+      position: absolute;
+      z-index: 9;
+      width: 23px;
+      height: 23px;
+      border: 2px solid #fff;
+      border-radius: 50%;
+      background: #b39bf384;
+      box-shadow: 0 0 0 2px #6b5ce7b0;
+      pointer-events: none;
+    }
+
+    .story { position: absolute; top: 0; bottom: 0; left: 865px; right: 128px; display: grid; align-content: center; }
+    .story-inner { max-width: 900px; }
+    .eyebrow {
+      display: flex;
+      align-items: center;
+      gap: 15px;
+      margin: 0 0 24px;
+      color: #d3c4ff;
+      font-size: 26px;
+      font-weight: 640;
+      letter-spacing: .025em;
+    }
+    .eyebrow::before { content: ""; width: 26px; height: 2px; border-radius: 1px; background: #b5a2ff; }
+    .story h2 {
+      margin: 0 0 36px;
+      font-size: 76px;
+      line-height: 1.03;
+      font-weight: 660;
+      letter-spacing: -.035em;
+      text-wrap: balance;
+    }
+    .story-card {
+      max-width: 820px;
+      padding: 28px 32px;
+      border-radius: 23px;
+      border: 1px solid #ffffff28;
+      background: #121214;
+    }
+    .story-card strong { display: block; color: #f8f2ff; font-size: 39px; line-height: 1.24; font-weight: 620; }
+    .story-card p { margin: 9px 0 0; color: #d8cdee; font-size: 28px; line-height: 1.35; }
+    .story-facts { display: flex; gap: 16px; }
+    .story-facts .story-card { flex: 1; padding-inline: 22px; }
+    .story-facts strong { font-size: 43px; white-space: nowrap; }
+    .story-facts p { margin-top: 5px; font-size: 25px; }
+    .story-answer strong { font-size: 39px; line-height: 1.22; }
+    .story-logo { display: block; width: 104px; height: 104px; margin-bottom: 28px; border-radius: 24px; }
+    .story-final h2 { font-size: 88px; margin-bottom: 21px; }
+    .story-final p { margin: 0; font-size: 42px; line-height: 1.25; color: #e0d4ff; }
+
+    .controls {
+      display: grid;
+      grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+      gap: 12px;
+      align-items: center;
+      margin: 14px 0 11px;
+    }
+    .control {
+      border: 1px solid #ffffff24;
+      padding: 8px 12px;
+      border-radius: 9px;
+      background: #1c1828;
+      color: var(--ink);
+      min-height: 39px;
+      font-size: 14px;
+    }
+    .control:hover { background: #29233b; }
+    .control.primary { min-width: 118px; color: #1e1632; background: #d2c4ff; border-color: transparent; font-weight: 650; }
+    .control.primary:hover { background: #e2d9ff; }
+    .timeline { width: 100%; margin: 0; accent-color: #c1aaff; cursor: pointer; }
+    .clock { color: #c5bed3; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .scenes { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 7px; }
+    .scene-button {
+      min-width: 0;
+      min-height: 51px;
+      padding: 8px 10px;
+      text-align: left;
+      border-radius: 9px;
+      border: 1px solid #ffffff1a;
+      background: #171421;
+      color: #e2dbea;
+    }
+    .scene-button:hover { background: #251e35; }
+    .scene-button[aria-current="step"] { border-color: #ac93ee; background: #29203f; }
+    .scene-button time { display: block; color: #c0adf3; font-size: 11px; font-variant-numeric: tabular-nums; }
+    .scene-button span { display: block; font-size: 13px; margin-top: 3px; }
+    @media (max-width: 670px) {
+      .player { width: calc(100% - 24px); padding: 17px 0; }
+      .viewport { border-radius: 12px; }
+      .controls { grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 7px; }
+      .control { padding: 8px; min-height: 35px; font-size: 12px; }
+      .control.primary { min-width: 0; }
+      .clock { font-size: 11px; }
+      .fullscreen { grid-column: 4; grid-row: 2; justify-self: end; }
+      .scenes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <main class="player">
+    <header class="player-header">
+      <img src="../icon-candidates/b-pearl.webp" alt="" width="32" height="32">
+      <div>
+        <h1>Демо Companion</h1>
+        <p>Питч · 60 секунд · без звука</p>
+      </div>
+    </header>
+
+    <div class="viewport" id="viewport" aria-label="Демонстрация Companion">
+      <div class="stage" id="stage">
+        <div class="device" id="device">
+          <div class="device-inner" id="device-inner" data-dark="true">
+            <section class="phone-screen lock" id="lock-screen" aria-label="Экран блокировки">
+              <div class="phone-status"><span>МТС</span><span class="status-icons"><span class="signal"></span><span class="battery"></span></span></div>
+              <div class="lock-orbit" aria-hidden="true"></div>
+              <div class="lock-date">Четверг, 17 декабря</div>
+              <div class="lock-time">08:12</div>
+              <div class="lock-unlock" aria-hidden="true">Проведите вверх</div>
+            </section>
+
+            <div class="lock-note" id="lock-note">
+              <div class="lock-note-copy" id="lock-note-copy">
+                <div class="note-meta"><img src="../icon-candidates/b-pearl.webp" alt=""><span>Companion</span><time>сейчас</time></div>
+                <strong>Прогноз на сегодня</strong>
+                <p>Вчера ты взял телефон в последний раз в 00:47. Сегодня спал 6 ч 24 мин — на 48 минут меньше обычного.</p>
+              </div>
+            </div>
+
+            <section class="phone-screen home" id="home-screen" aria-label="Главный экран">
+              <canvas class="home-waves" id="home-waves" width="408" height="884" aria-hidden="true"></canvas>
+              <div class="phone-status"><span>13:15</span><span class="status-icons"><span class="signal"></span><span class="battery"></span></span></div>
+              <div class="home-body">
+                <div class="home-top"><h2>Добрый день</h2><span class="orb-slot" id="home-orb" aria-hidden="true"></span></div>
+                <div class="forecast" id="forecast-card">
+                  <span class="label">Прогноз на сегодня</span>
+                  <p>Вчера ты взял телефон в последний раз в 00:47. Сегодня спал 6 ч 24 мин — на 48 минут меньше обычного.</p>
+                  <div class="midday">
+                    <span class="label">Как идёт день</span>
+                    <p>К этому часу ты прошёл 6 240 шагов — больше, чем обычно к обеду.</p>
+                  </div>
+                  <small>Почему такой прогноз ▾</small>
+                  <span class="chat-entry" id="open-chat">Обсудим?</span>
+                </div>
+                <div class="metric-row">
+                  <div class="metric standout"><strong>4ч 18м</strong><span>Экран</span></div>
+                  <div class="metric"><strong>6ч 24м</strong><span>Сон</span></div>
+                  <div class="metric"><strong>64</strong><span>Разблок.</span></div>
+                </div>
+                <div class="home-card">
+                  <div class="timeline-heading"><h3>Сегодня по часам</h3><span>экран, минут в час</span></div>
+                  <div>
+                    <div class="chart" id="chart" aria-hidden="true"></div>
+                    <div class="chart-axis"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>
+                  </div>
+                  <div class="native-actions">
+                    <span class="native-pill" id="open-review">Разбор вчера</span>
+                    <span class="native-pill filled">Разбор сегодня</span>
+                  </div>
+                </div>
+                <div>
+                  <div class="history-heading"><h3>Прошлые прогнозы</h3><span class="native-pill">Итоги недели</span></div>
+                  <div class="history-panel"><strong>Среда, 16 декабря</strong><p>Вчера экранного времени было на час меньше обычного.</p></div>
+                </div>
+              </div>
+            </section>
+
+            <section class="phone-screen review" id="review-screen" aria-label="Разбор вчерашнего дня">
+              <div class="scrim"></div>
+              <div class="review-sheet" id="review-sheet">
+                <div class="review-title"><h2>Разбор вчерашнего дня</h2><span class="close-icon" id="close-review" aria-hidden="true">×</span></div>
+                <p>Вчера ты ещё брал телефон после полуночи — последняя разблокировка в 00:47. Следующей ночью ты спал 6 ч 24 мин, на 48 минут меньше обычного.</p>
+                <h3>На чём основано</h3>
+                <div class="evidence">
+                  <span aria-hidden="true">•</span><div><strong>Телефон после полуночи</strong><small>последнее разблокирование в 00:47</small></div>
+                </div>
+                <div class="evidence">
+                  <span aria-hidden="true">•</span><div><strong>Короткая ночь</strong><small>сон 6 ч 24 мин — на 48 мин меньше обычного</small></div>
+                </div>
+                <div class="review-questions">
+                  <span>Почему ты так решил?</span><span>С чем это связано?</span>
+                  <span>Это из-за прошлых дней?</span><span>Как обычно проходят такие дни?</span>
+                </div>
+                <div class="review-foot">
+                  <span>Похоже на правду?</span><span class="native-pill filled">Совпало</span><span class="native-pill">Не совсем</span>
+                </div>
+              </div>
+            </section>
+
+            <section class="phone-screen chat" id="chat-screen" aria-label="Чат Companion">
+              <div class="phone-status"><span>13:15</span><span class="status-icons"><span class="signal"></span><span class="battery"></span></span></div>
+              <span class="back-icon" id="leave-chat" aria-hidden="true">‹</span>
+              <span class="orb-slot" id="chat-orb" aria-hidden="true"></span>
+              <div class="thread">
+                <div class="bubble mine">Расскажи подробнее про сегодняшний день</div>
+                <div class="bubble">К обеду ты прошёл 6 240 шагов. А вчерашний вечер снова затянулся: последняя разблокировка была в 00:47.</div>
+                <div class="bubble mine" id="question">А у меня так каждые выходные?</div>
+                <div class="bubble thinking" id="thinking" aria-label="Companion готовит ответ"><span class="spinner" id="spinner"></span></div>
+                <div class="bubble" id="answer">Чаще по выходным. За последние две недели ты разблокировал телефон после полуночи в трёх из четырёх выходных вечеров и в двух из десяти будних.</div>
+              </div>
+              <div class="chat-form"><span class="composer" id="composer">Сообщение</span><span class="send" id="send-message" aria-label="Отправить">↑</span></div>
+            </section>
+            <canvas class="shared-orb" id="shared-orb" width="408" height="884" aria-hidden="true"></canvas>
+            <span class="camera" aria-hidden="true"></span>
+            <span class="gesture" aria-hidden="true"></span>
+            <span class="tap" id="tap" aria-hidden="true"></span>
+          </div>
+        </div>
+
+        <section class="story" data-shot="0">
+          <div class="story-inner">
+            <p class="eyebrow">Утро</p>
+            <h2>Сегодняшний день<br>как на ладони</h2>
+            <div class="story-card"><strong>Чек-ап повседневных привычек</strong><p>Экранное время, сон и движение в одной картине.</p></div>
+          </div>
+        </section>
+        <section class="story" data-shot="1">
+          <div class="story-inner">
+            <p class="eyebrow">Данные дня</p>
+            <h2>Экран, шаги и сон</h2>
+            <div class="story-facts">
+              <div class="story-card"><strong>4 ч 18 м</strong><p>Экран</p></div>
+              <div class="story-card"><strong>6 240</strong><p>Шаги</p></div>
+              <div class="story-card"><strong>6 ч 24 м</strong><p>Сон</p></div>
+            </div>
+          </div>
+        </section>
+        <section class="story" data-shot="2">
+          <div class="story-inner">
+            <p class="eyebrow">Разбор вчера</p>
+            <h2>Что было иначе,<br>чем обычно?</h2>
+            <div class="story-card"><strong>Телефон после полуночи</strong><p>Сон оказался на 48 минут короче обычного.</p></div>
+          </div>
+        </section>
+        <section class="story" data-shot="3">
+          <div class="story-inner">
+            <p class="eyebrow">Вопрос в чате</p>
+            <h2>А так бывает<br>каждые выходные?</h2>
+            <div class="story-card"><strong>ИИ сравнивает прошлые дни</strong><p>По тем данным, которые есть у Companion.</p></div>
+          </div>
+        </section>
+        <section class="story" data-shot="4">
+          <div class="story-inner">
+            <p class="eyebrow">Что повторяется</p>
+            <h2>Поздний экран<br>чаще в выходные</h2>
+            <div class="story-card story-answer"><strong>3 из 4 выходных вечеров</strong><p>С разблокировкой после полуночи. В будни — 2 вечера из 10.</p></div>
+          </div>
+        </section>
+        <section class="story story-final" data-shot="5">
+          <div class="story-inner">
+            <img class="story-logo" src="../icon-candidates/b-pearl.webp" alt="" width="104" height="104">
+            <h2>Companion</h2>
+            <p>Расскажет, как прошёл твой день.</p>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div class="controls" aria-label="Воспроизведение">
+      <button class="control primary" id="play" type="button" aria-keyshortcuts="Space">Воспроизвести</button>
+      <button class="control" id="restart" type="button">Сначала</button>
+      <input class="timeline" id="timeline" type="range" min="0" max="60" step="0.05" value="0" aria-label="Позиция в ролике">
+      <output class="clock" id="clock" for="timeline">0:00 / 1:00</output>
+      <button class="control fullscreen" id="fullscreen" type="button" aria-keyshortcuts="F">На весь экран</button>
+    </div>
+    <nav class="scenes" id="scenes" aria-label="Сцены демо"></nav>
+  </main>
+
+  <script>
+    const DURATION = 60;
+    const SCENES = [
+      { start: 0, label: 'Уведомление' },
+      { start: 8, label: 'Данные дня' },
+      { start: 20, label: 'Разбор вчера' },
+      { start: 32, label: 'Вопрос в чате' },
+      { start: 46, label: 'Ответ' },
+      { start: 54, label: 'Финал' },
+    ];
+
+    const byId = id => document.getElementById(id);
+    const viewport = byId('viewport');
+    const stage = byId('stage');
+    const device = byId('device');
+    const panels = [...stage.querySelectorAll('[data-shot]')];
+    const playButton = byId('play');
+    const timeline = byId('timeline');
+    const readout = byId('clock');
+    const fullscreenButton = byId('fullscreen');
+    const questionText = byId('question').textContent;
+
+    let position = 0;
+    let playing = false;
+    let frameId = 0;
+    let startedAt = 0;
+    let previousScene = -1;
+
+    function formatTime(seconds) {
+      const whole = Math.floor(seconds);
+      return Math.floor(whole / 60) + ':' + String(whole % 60).padStart(2, '0');
+    }
+
+    const sceneButtons = SCENES.map(({ start, label }) => {
+      const button = document.createElement('button');
+      const time = document.createElement('time');
+      const caption = document.createElement('span');
+      button.type = 'button';
+      button.className = 'scene-button';
+      time.textContent = formatTime(start);
+      caption.textContent = label;
+      button.append(time, caption);
+      button.addEventListener('click', () => setPosition(start));
+      return button;
+    });
+    byId('scenes').append(...sceneButtons);
+
+    const hourlyMinutes = [40, 0, 0, 0, 0, 0, 0, 16, 31, 48, 26, 38, 47, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    hourlyMinutes.forEach((minutes, hour) => {
+      const bar = document.createElement('span');
+      bar.style.setProperty('--bar', minutes);
+      bar.classList.toggle('current-hour', hour === 13);
+      bar.classList.toggle('empty-hour', minutes === 0);
+      byId('chart').append(bar);
+    });
+
+    const homeWaves = byId('home-waves');
+    const waveContext = homeWaves.getContext('2d');
+
+    function paintHomeWaves(time) {
+      if (!waveContext) return;
+      const { width, height } = homeWaves;
+      waveContext.clearRect(0, 0, width, height);
+      // These match the light home backdrop in Android 1.1.3.
+      for (let i = 0; i < 8; i++) {
+        const amplitude = 10 + i * 9;
+        const baseline = height * (0.22 + i * 0.108);
+        const phase = i * 8.5 + time * (0.12 + i * 0.048);
+        waveContext.beginPath();
+        waveContext.moveTo(0, height);
+        for (let x = 0; x <= width; x += 4) {
+          const wave = Math.sin(x * 0.008 + phase) + 0.45 * Math.sin(x * 0.004 + phase * 0.6);
+          waveContext.lineTo(x, baseline + amplitude * wave);
+        }
+        waveContext.lineTo(width, height);
+        waveContext.closePath();
+        waveContext.fillStyle = 'hsl(' + (339 - 12 * i) + ' ' + (62 + 2.5 * i) + '% ' + (68 - 2 * i) + '% / .065)';
+        waveContext.fill();
+      }
+    }
+
+    function alignForecastGradient() {
+      const forecast = byId('forecast-card');
+      const angle = 90 + Math.atan2(forecast.offsetHeight, forecast.offsetWidth) * 180 / Math.PI;
+      forecast.style.setProperty('--forecast-angle', angle + 'deg');
+    }
+
+    const layers = {
+      lock: byId('lock-screen'),
+      home: byId('home-screen'),
+      review: byId('review-screen'),
+      chat: byId('chat-screen'),
+      note: byId('lock-note'),
+      noteCopy: byId('lock-note-copy'),
+      sheet: byId('review-sheet'),
+      question: byId('question'),
+      thinking: byId('thinking'),
+      spinner: byId('spinner'),
+      answer: byId('answer'),
+      composer: byId('composer'),
+      tap: byId('tap'),
+      inner: byId('device-inner'),
+    };
+    const orbCanvas = byId('shared-orb');
+    const orbContext = orbCanvas.getContext('2d');
+    const homeOrb = byId('home-orb');
+    const chatOrb = byId('chat-orb');
+    const satellites = [
+      { color: '#b3a6ff', period: 5, orbit: 1.30 },
+      { color: '#6fa8ff', period: -7, orbit: 1.40 },
+      { color: '#4cc9b0', period: 6, orbit: 1.22 },
+    ];
+    const taps = [
+      { time: 7.45, target: layers.note },
+      { time: 19.45, target: byId('open-review') },
+      { time: 30.45, target: byId('close-review') },
+      { time: 31.55, target: byId('open-chat') },
+      { time: 40.1, target: byId('send-message') },
+      { time: 53.55, target: byId('leave-chat') },
+    ];
+
+    function progress(time, start, end) {
+      return Math.min(1, Math.max(0, (time - start) / (end - start)));
+    }
+
+    function smooth(time, start, end) {
+      const x = progress(time, start, end);
+      return x * x * (3 - 2 * x);
+    }
+
+    function mix(from, to, amount) {
+      return from + (to - from) * amount;
+    }
+
+    function centerInPhone(element) {
+      const screen = layers.inner.getBoundingClientRect();
+      const target = element.getBoundingClientRect();
+      const scale = screen.width / layers.inner.offsetWidth;
+      return {
+        x: (target.left + target.width / 2 - screen.left) / scale,
+        y: (target.top + target.height / 2 - screen.top) / scale,
+      };
+    }
+
+    function orbSpring(time, start, end) {
+      if (time <= start) return 0;
+      if (time >= end) return 1;
+      // Compose OrbBoundsTransform uses dampingRatio .78 and stiffness 320.
+      const damping = 0.78;
+      const frequency = Math.sqrt(320);
+      const damped = frequency * Math.sqrt(1 - damping * damping);
+      const elapsed = time - start;
+      const phase = damped * elapsed;
+      return 1 - Math.exp(-damping * frequency * elapsed) *
+        (Math.cos(phase) + damping * frequency / damped * Math.sin(phase));
+    }
+
+    function show(element, opacity, y = 0, scale = 1) {
+      element.style.opacity = opacity;
+      element.style.visibility = opacity > 0 ? 'visible' : 'hidden';
+      element.style.transform = 'translateY(' + y + 'px) scale(' + scale + ')';
+    }
+
+    function showChatItem(element, opacity, y = 0) {
+      element.style.display = opacity > 0 ? '' : 'none';
+      show(element, opacity, y);
+    }
+
+    function paintPanels(time) {
+      panels.forEach((panel, index) => {
+        const start = SCENES[index].start;
+        const nextStart = SCENES[index + 1]?.start;
+        const incoming = index === 0 ? 1 : smooth(time, start - 0.2, start);
+        const outgoing = nextStart === undefined ? 0 : smooth(time, nextStart - 0.4, nextStart - 0.2);
+        show(panel, incoming * (1 - outgoing), 23 * (1 - incoming) - 17 * outgoing);
+      });
+    }
+
+    function paintUnlock(time, homeOpacity) {
+      const amount = smooth(time, 7.72, 8.43);
+      const top = mix(290, 0, amount);
+      const side = mix(20, 0, amount);
+      const height = mix(layers.noteCopy.offsetHeight, layers.inner.offsetHeight, amount);
+      const radius = mix(21, 0, amount);
+      const bottom = layers.inner.offsetHeight - top - height;
+
+      layers.note.style.top = top + 'px';
+      layers.note.style.left = side + 'px';
+      layers.note.style.width = 'calc(100% - ' + 2 * side + 'px)';
+      layers.note.style.height = height + 'px';
+      layers.note.style.borderRadius = radius + 'px';
+      layers.noteCopy.style.opacity = 1 - smooth(time, 7.95, 8.25);
+      const notification = smooth(time, 0, 0.85);
+      show(layers.note, homeOpacity < 1 ? 0.76 + 0.24 * notification : 0, 10 * (1 - notification));
+      show(layers.lock, homeOpacity < 1 ? 1 : 0);
+      layers.home.style.clipPath = amount === 1 ? 'none' :
+        'inset(' + top + 'px ' + side + 'px ' + bottom + 'px ' + side + 'px round ' + radius + 'px)';
+    }
+
+    function paintOrb(time, opacity, thinking) {
+      if (!orbContext) return;
+      const ctx = orbContext;
+      ctx.clearRect(0, 0, orbCanvas.width, orbCanvas.height);
+      if (opacity <= 0) return;
+
+      const home = centerInPhone(homeOrb);
+      const chat = centerInPhone(chatOrb);
+      const flight = orbSpring(time, 31.93, 32.77) * (1 - orbSpring(time, 54.08, 54.92));
+      const arc = Math.sin(Math.PI * progress(time, 31.93, 32.48)) * 14;
+      const x = mix(home.x, chat.x, flight);
+      const y = mix(home.y, chat.y, flight) - arc;
+      const radius = mix(24, 36, flight) * (1 + 0.02 * (1 + Math.sin(time * 1.5)));
+      const glow = ctx.createRadialGradient(x, y + radius * 0.25, 0, x, y + radius * 0.25, radius * 1.4);
+      glow.addColorStop(0, '#6b5ce759');
+      glow.addColorStop(1, '#6b5ce700');
+
+      ctx.save();
+      ctx.globalAlpha = opacity;
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(x, y + radius * 0.25, radius * 1.4, 0, 2 * Math.PI);
+      ctx.fill();
+
+      const lightAngle = -2.25 + 0.35 * Math.sin(time * 0.45);
+      const lightX = x + Math.cos(lightAngle) * radius * 0.5;
+      const lightY = y + Math.sin(lightAngle) * radius * 0.5;
+      const fill = ctx.createRadialGradient(lightX, lightY, 0, lightX, lightY, radius * 1.75);
+      fill.addColorStop(0, '#ffffff');
+      fill.addColorStop(0.08, '#f5efff');
+      fill.addColorStop(0.30, '#9b8aff');
+      fill.addColorStop(0.62, '#6b5ce7');
+      fill.addColorStop(1, '#3a2f8a');
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      for (let i = 0; i <= 72; i++) {
+        const angle = i * Math.PI / 36;
+        const wobble = 1 + 0.028 * Math.sin(3 * angle + time * 0.8) +
+          0.018 * Math.sin(5 * angle - time * 1.1 + 1.7) + 0.010 * Math.sin(2 * angle + time * 0.5);
+        const px = x + Math.cos(angle) * radius * wobble;
+        const py = y + Math.sin(angle) * radius * wobble;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+
+      // The entrance borrows the three data satellites; a pending chat answer uses the thinking comet.
+      const orbitOpacity = smooth(time, 31.96, 32.25) * (1 - smooth(time, 33.65, 34.15));
+      ctx.globalAlpha = opacity * orbitOpacity;
+      satellites.forEach(({ color, period, orbit }, i) => {
+        const angle = (time - 31.96) / period * 2 * Math.PI + i * 2.1;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(x + Math.cos(angle) * radius * orbit, y + Math.sin(angle) * radius * orbit, radius * 0.08, 0, 2 * Math.PI);
+        ctx.fill();
+      });
+
+      const start = time * 330 * Math.PI / 180;
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#9b8aff';
+      ctx.globalAlpha = opacity * thinking * 0.3;
+      ctx.beginPath();
+      ctx.arc(x, y, radius * 1.14, start - 70 * Math.PI / 180, start);
+      ctx.stroke();
+      ctx.globalAlpha = opacity * thinking;
+      ctx.beginPath();
+      ctx.arc(x, y, radius * 1.14, start, start + Math.PI / 3);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function paintPhone(time) {
+      const unlock = smooth(time, 8.08, 8.53);
+      const review = smooth(time, 19.9, 20.55) * (1 - smooth(time, 31.1, 31.55));
+      const reviewFocus = smooth(time, 20.32, 21.47) * (1 - smooth(time, 30.15, 31.25));
+      const chat = smooth(time, 31.95, 32.65) * (1 - smooth(time, 54.08, 54.78));
+      const finish = smooth(time, 53.8, 54.55);
+      const chatFocus = smooth(time, 33.12, 34.44) * (1 - smooth(time, 52.95, 53.72));
+      const inputFocus = chatFocus * (1 - smooth(time, 40.3, 41.5));
+      const phoneX = -14 * reviewFocus - 17 * chatFocus - 38 * finish;
+      const phoneY = -42 * reviewFocus - 100 * chatFocus - 125 * inputFocus + 10 * finish;
+      const phoneScale = 1 + 0.58 * (reviewFocus + chatFocus) - 0.07 * finish;
+      device.style.transform = 'translate(' + phoneX + 'px, ' + phoneY + 'px) scale(' + phoneScale + ')';
+
+      paintUnlock(time, unlock);
+      show(layers.home, chat < 1 ? unlock : 0);
+      show(layers.review, review * (1 - chat));
+      layers.sheet.style.transform = 'translateY(' + (1 - review) * 94 + 'px)';
+      show(layers.chat, chat, 12 * (1 - chat) * (1 - finish));
+      layers.inner.dataset.dark = String(unlock < 0.5);
+      if (unlock > 0 && chat < 1) paintHomeWaves(time);
+
+      const typed = progress(time, 33.25, 39.9);
+      const draft = time < 40.32 ? questionText.slice(0, Math.floor(typed * questionText.length)) : '';
+      layers.composer.textContent = draft || 'Сообщение';
+      layers.composer.dataset.typing = String(Boolean(draft));
+
+      const sent = smooth(time, 40.3, 40.62);
+      const returned = smooth(time, 46.1, 46.65);
+      showChatItem(layers.question, sent, 9 * (1 - sent));
+      showChatItem(layers.thinking, sent * (1 - returned));
+      showChatItem(layers.answer, returned, 12 * (1 - returned));
+      layers.spinner.style.transform = 'rotate(' + ((time - 40.3) * 270 % 360) + 'deg)';
+      paintOrb(time, smooth(time, 8.24, 8.51) * (1 - 0.28 * review), sent * (1 - returned));
+
+      const tap = taps.find(item => time >= item.time && time <= item.time + 0.62);
+      if (tap) {
+        const pulse = progress(time, tap.time, tap.time + 0.62);
+        const { x, y } = centerInPhone(tap.target);
+        layers.tap.style.left = x - 11.5 + 'px';
+        layers.tap.style.top = y - 11.5 + 'px';
+        show(layers.tap, Math.sin(Math.PI * pulse) * 0.88, 0, 0.75 + 1.5 * pulse);
+      } else {
+        show(layers.tap, 0);
+      }
+    }
+
+    function paint(time) {
+      paintPanels(time);
+      paintPhone(time);
+      const index = SCENES.findLastIndex(scene => time >= scene.start);
+      stage.dataset.scene = String(index + 1);
+      if (index !== previousScene) {
+        if (previousScene >= 0) sceneButtons[previousScene].removeAttribute('aria-current');
+        sceneButtons[index].setAttribute('aria-current', 'step');
+        previousScene = index;
+      }
+      timeline.value = position;
+      timeline.setAttribute('aria-valuetext', formatTime(position) + ' из 1:00');
+      readout.value = formatTime(position) + ' / 1:00';
+    }
+
+    function setPosition(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      position = Math.min(DURATION, Math.max(0, seconds));
+      if (playing) startedAt = performance.now() - position * 1000;
+      paint(position);
+    }
+
+    function tick(now) {
+      if (!playing) return;
+      position = Math.min(DURATION, Math.max(0, (now - startedAt) / 1000));
+      paint(position);
+      if (position === DURATION) {
+        pause();
+        return;
+      }
+      frameId = requestAnimationFrame(tick);
+    }
+
+    function play() {
+      if (playing) return;
+      if (position === DURATION) setPosition(0);
+      playing = true;
+      playButton.textContent = 'Пауза';
+      startedAt = performance.now() - position * 1000;
+      frameId = requestAnimationFrame(tick);
+    }
+
+    function pause() {
+      playing = false;
+      cancelAnimationFrame(frameId);
+      playButton.textContent = 'Воспроизвести';
+    }
+
+    function togglePlayback() {
+      if (playing) pause();
+      else play();
+    }
+
+    function resizeStage() {
+      const scale = Math.min(viewport.clientWidth / 1920, viewport.clientHeight / 1080);
+      stage.style.setProperty('--stage-scale', scale);
+    }
+
+    function toggleFullscreen() {
+      if (document.fullscreenElement) return document.exitFullscreen();
+      return viewport.requestFullscreen();
+    }
+
+    function useFullscreen() {
+      toggleFullscreen().catch(() => {
+        const renderUrl = new URL(location.href);
+        renderUrl.searchParams.set('render', '');
+        renderUrl.searchParams.set('t', position.toFixed(2));
+        if (playing) renderUrl.searchParams.set('play', '');
+        location.assign(renderUrl);
+      });
+    }
+
+    playButton.addEventListener('click', togglePlayback);
+    byId('restart').addEventListener('click', () => setPosition(0));
+    timeline.addEventListener('input', () => setPosition(timeline.valueAsNumber));
+    fullscreenButton.addEventListener('click', useFullscreen);
+    document.addEventListener('keydown', event => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
+      if (event.key.toLowerCase() === 'f') {
+        event.preventDefault();
+        useFullscreen();
+        return;
+      }
+      if (event.target instanceof HTMLElement && event.target.closest('button, input')) return;
+      if (event.code === 'Space') {
+        event.preventDefault();
+        togglePlayback();
+      } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault();
+        setPosition(position + (event.key === 'ArrowLeft' ? -5 : 5));
+      }
+    });
+    new ResizeObserver(resizeStage).observe(viewport);
+
+    window.DURATION = DURATION;
+    window.seek = seconds => {
+      pause();
+      setPosition(seconds);
+    };
+    window.READY = false;
+    const params = new URLSearchParams(location.search);
+    setPosition(Number(params.get('t')));
+    resizeStage();
+    Promise.all([document.fonts.ready, ...[...document.images].map(img => img.decode())]).then(() => {
+      alignForecastGradient();
+      window.READY = true;
+      if (params.has('play')) play();
+    });
+  </script>
+</body>
+</html>
