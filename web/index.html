@@ -264,38 +264,82 @@
     }
 
 
-    /* ── PHONE MOCKUP ── */
-    .phone-wrap {
-      display: flex;
-      justify-content: center;
-      margin-bottom: 110px;
-      perspective: 800px;
-      position: relative;
-      z-index: 1;
+    .app-preview {
+      scroll-margin-top: 76px;
+      width: min(800px, 100%); margin: 0 auto 100px; padding: 8px 24px 24px;
+      display: grid; grid-template-columns: minmax(0, 286px) minmax(0, 340px);
+      gap: clamp(24px, 7vw, 78px); align-items: center; justify-content: center;
+      position: relative; z-index: 1;
     }
-
-    .phone-wrap {
-      gap: 14px;
-      align-items: flex-start;
-      padding: 0 16px;
+    .app-preview-copy h2 {
+      font-size: clamp(26px, 4vw, 42px); line-height: 1.12;
+      letter-spacing: -.045em; margin: 0 0 14px;
     }
-
-    .phone {
-      width: 190px;
-      max-width: 29vw;
-      height: auto;
-      aspect-ratio: 562 / 1000;
-      object-fit: cover;
-      border: 5px solid #1c1b22;
-      border-radius: 26px;
-      background: #1c1b22;
-      filter: drop-shadow(var(--shadow-lg));
+    .app-preview-copy p { margin: 0; color: var(--muted); font-size: 16px; line-height: 1.65; }
+    .shot-device {
+      position: relative; container-type: inline-size; padding: 7px; border-radius: 12.4% / 7%;
+      background: linear-gradient(135deg, #706880, #221e2f 32%, #0c0a14 73%, #494054);
+      box-shadow: 0 20px 36px #160e382b, 0 0 0 1px #685a8470, inset 0 0 0 1px #efe9fd36;
     }
-    .phone:nth-child(2) { width: 215px; max-width: 33vw; margin-top: -12px; }
+    .shot-device::after {
+      content: ""; position: absolute; right: -2px; top: 25%;
+      width: 3px; height: 12%; border-radius: 0 2px 2px 0; background: #665a78;
+    }
+    .shot-screen { position: relative; aspect-ratio: 9 / 18; overflow: hidden; border-radius: 10.5% / 6%; background: #f7f6ff; }
 
-    @media (max-width: 520px) {
-      .phone { border-width: 3px; border-radius: 14px; }
-      .phone-wrap { gap: 8px; }
+    .shot-screen::before, .shot-screen::after {
+      content: ""; position: absolute; left: 50%; transform: translateX(-50%); pointer-events: none;
+    }
+    .shot-screen::before {
+      top: 1.15%; width: 3.2%; aspect-ratio: 1; background: #121019;
+      border-radius: 50%; box-shadow: inset 0 0 0 1px #302940;
+    }
+    .shot-screen::after {
+      bottom: 1%; width: 24%; height: 2px; background: #242031;
+      border-radius: 4px; box-shadow: 0 0 4px #fff; opacity: .65;
+    }
+    .demo-home {
+      height: 100%; display: grid; align-content: start; gap: 2.7cqw; padding: 2.6cqw 4cqw 5cqw;
+      color: #1a1525; font-size: 3.9cqw; text-align: left;
+      background: radial-gradient(ellipse at 86% 37%, #e3dcff, transparent 64%), #f7f6ff;
+    }
+    .demo-status, .demo-greeting, .demo-heading, .demo-axis, .demo-actions {
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .demo-status { padding: 0 1.4cqw; font-size: 3cqw; font-weight: 650; }
+    .demo-icons { display: flex; align-items: center; gap: 1.2cqw; }
+    .demo-signal { width: 2.8cqw; height: 2.5cqw; background: currentColor; clip-path: polygon(0 100%, 100% 0, 100% 100%); }
+    .demo-battery { width: 4cqw; height: 2cqw; border: 1px solid; border-radius: 2px; background: linear-gradient(to right, currentColor 74%, transparent 74%); }
+    .demo-greeting { font-size: 7.6cqw; letter-spacing: -.05em; }
+    .demo-orb { width: 9cqw; aspect-ratio: 1; border-radius: 52% 48% 58% 42%; background: radial-gradient(circle at 32% 28%, #eee8ff, #9d89ff 35%, #5945d2 72%, #4936aa); box-shadow: 0 2px 6px #6650bd50; }
+    .demo-forecast, .demo-chart-card { border-radius: 4.7cqw; padding: 4cqw; }
+    .demo-forecast { display: grid; gap: 2.3cqw; color: white; background: linear-gradient(130deg, #6b5ce7, #8b7cf8); }
+    .demo-forecast p { margin: 0; line-height: 1.38; }
+    .demo-forecast-label { font-size: 3cqw; font-weight: 650; color: #fff; }
+    .demo-why { font-size: 3.1cqw; font-weight: 650; }
+    .demo-chat { justify-self: start; padding: 1.6cqw 2.7cqw; border: 1px solid #ffffff80; border-radius: 3cqw; font-size: 3.2cqw; }
+    .demo-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2cqw; }
+    .demo-metric { display: grid; gap: .6cqw; background: #ededf1; border-radius: 3.6cqw; padding: 2.5cqw 2.2cqw; }
+    .demo-metric:first-child { background: #e9e3ff; color: #5543b6; }
+    .demo-metric strong { font-size: 4.6cqw; white-space: nowrap; }
+    .demo-metric span, .demo-axis, .demo-heading span { font-size: 2.65cqw; color: #59536f; }
+    .demo-chart-card { background: white; }
+    .demo-heading h3 { margin: 0; font-size: 3.4cqw; }
+    .demo-chart { display: flex; align-items: end; gap: .45cqw; height: 14cqw; margin-top: 2cqw; }
+    .demo-chart i { flex: 1; height: max(1px, calc(var(--bar) * 1%)); border-radius: 2px 2px 0 0; background: #8b7cf8; }
+    .demo-chart i[style="--bar:0"] { background: #e8e1ff; }
+    .demo-axis { margin-top: 1cqw; }
+    .demo-actions { gap: 1.4cqw; margin-top: 2.5cqw; }
+    .demo-actions span { flex: 1; text-align: center; padding: 1.6cqw 0; border: 1px solid #6b5ce7; border-radius: 2.5cqw; font-size: 3cqw; color: #5949c8; }
+    .demo-actions span:last-child { background: #6b5ce7; color: white; }
+    .demo-history { padding: 3cqw 4cqw; border-radius: 4cqw; background: #ffffffcf; }
+    .demo-history strong { font-size: 3.4cqw; }
+    .demo-history p { margin: 1cqw 0 0; color: #59536f; font-size: 3.1cqw; line-height: 1.4; }
+    @media (max-width: 560px) {
+      .app-preview { grid-template-columns: minmax(0, 248px); gap: 24px; margin-bottom: 70px; }
+      .app-preview-copy { text-align: center; }
+      .app-preview-copy h2 { margin-bottom: 10px; }
+      .app-preview-copy p { font-size: 14px; }
     }
 
     /* ── SECTION SHARED ── */
@@ -688,15 +732,44 @@
   </div>
 </section>
 
-<!-- PHONE MOCKUP -->
-<div class="phone-wrap reveal" style="--reveal-delay: 0.1s">
-  <img class="phone" src="screens/shot-forecast.jpg" width="562" height="1000" loading="lazy"
-       alt="Главный экран Companion: прогноз на сегодня, экран, время без телефона и разблокировки" />
-  <img class="phone" src="screens/shot-history.jpg" width="562" height="1000" loading="lazy"
-       alt="День по часам, вечерний чек-ин «Как прошёл день?» и прошлые прогнозы с отметками" />
-  <img class="phone" src="screens/shot-profile.jpg" width="562" height="1000" loading="lazy"
-       alt="Экран «Расскажи о себе»: профиль и короткие вопросы, имя остаётся на телефоне" />
-</div>
+<section class="app-preview" id="screenshots" aria-labelledby="app-preview-title">
+  <div class="shot-device">
+    <div class="shot-screen">
+      <!-- Статичный макет главного экрана из demo-pitch. -->
+      <div class="demo-home" aria-label="Пример главного экрана Companion">
+        <div class="demo-status" aria-hidden="true"><span>13:15</span><span class="demo-icons"><i class="demo-signal"></i><i class="demo-battery"></i></span></div>
+        <div class="demo-greeting">Добрый день <span class="demo-orb" aria-hidden="true"></span></div>
+        <div class="demo-forecast">
+          <span class="demo-forecast-label">Прогноз на сегодня</span>
+          <p>Вчера ты взял телефон в последний раз в 00:47. Сегодня спал 6 ч 24 мин — на 48 минут меньше обычного.</p>
+          <span class="demo-forecast-label">Как идёт день</span>
+          <p>К этому часу ты прошёл 6 240 шагов — больше, чем обычно к обеду.</p>
+          <span class="demo-why">Почему такой прогноз ▾</span>
+          <span class="demo-chat">Обсудим?</span>
+        </div>
+        <div class="demo-metrics">
+          <div class="demo-metric"><strong>4ч 18м</strong><span>Экран</span></div>
+          <div class="demo-metric"><strong>6ч 24м</strong><span>Сон</span></div>
+          <div class="demo-metric"><strong>64</strong><span>Разблокировки</span></div>
+        </div>
+        <div class="demo-chart-card">
+          <div class="demo-heading"><h3>Сегодня по часам</h3><span>экран, минут в час</span></div>
+          <div class="demo-chart" aria-hidden="true"><i style="--bar:2"></i><i style="--bar:0"></i><i style="--bar:0"></i><i style="--bar:0"></i><i style="--bar:0"></i><i style="--bar:0"></i><i style="--bar:3"></i><i style="--bar:7"></i><i style="--bar:27"></i><i style="--bar:64"></i><i style="--bar:28"></i><i style="--bar:44"></i><i style="--bar:74"></i><i style="--bar:37"></i><i style="--bar:0"></i><i style="--bar:0"></i><i style="--bar:0"></i><i style="--bar:0"></i><i style="--bar:0"></i><i style="--bar:0"></i><i style="--bar:0"></i><i style="--bar:0"></i><i style="--bar:0"></i><i style="--bar:0"></i></div>
+          <div class="demo-axis" aria-hidden="true"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>
+          <div class="demo-actions"><span>Разбор вчера</span><span>Разбор сегодня</span></div>
+        </div>
+        <div class="demo-history">
+          <strong>Прошлые прогнозы</strong>
+          <p>Вчера экранного времени было на час меньше обычного.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="app-preview-copy">
+    <h2 id="app-preview-title">День на одном экране</h2>
+    <p>Утром Companion даёт прогноз по сну, шагам и экранному времени. Днём можно посмотреть, как меняется твой ритм, и открыть разбор.</p>
+  </div>
+</section>
 
 <!-- FEATURES -->
 <section class="features">
