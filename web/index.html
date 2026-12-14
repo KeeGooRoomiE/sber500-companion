@@ -166,34 +166,12 @@
 
     /* ── HERO ── */
     .hero {
-      padding: 72px 20px 0;
+      padding: 40px 20px 36px;
       text-align: center;
       max-width: 600px;
       margin: 0 auto;
       position: relative;
       z-index: 1;
-    }
-
-    .hero-tag {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--primary);
-      background: var(--primary-light);
-      padding: 5px 12px;
-      border-radius: 100px;
-      margin-bottom: 24px;
-      letter-spacing: 0.02em;
-    }
-
-    .hero-tag::before {
-      content: '';
-      width: 6px;
-      height: 6px;
-      background: var(--primary);
-      border-radius: 50%;
     }
 
     h1 {
@@ -223,7 +201,6 @@
       flex-direction: column;
       align-items: center;
       gap: 10px;
-      margin-bottom: 48px;
     }
 
     .btn {
@@ -266,16 +243,19 @@
 
     .app-preview {
       scroll-margin-top: 76px;
-      width: min(800px, 100%); margin: 0 auto 100px; padding: 8px 24px 24px;
-      display: grid; grid-template-columns: minmax(0, 286px) minmax(0, 340px);
-      gap: clamp(24px, 7vw, 78px); align-items: center; justify-content: center;
+      width: min(320px, 100%); margin: 0 auto 78px; padding: 0 16px 14px;
       position: relative; z-index: 1;
     }
-    .app-preview-copy h2 {
-      font-size: clamp(26px, 4vw, 42px); line-height: 1.12;
-      letter-spacing: -.045em; margin: 0 0 14px;
+    .hero { padding-block: 28px 28px; }
+    .hero h1 { font-size: clamp(32px, 7vw, 58px); }
+    .hero .hero-sub { margin-bottom: 20px; }
+    .hero-cta {
+      display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+      width: min(100%, 360px); margin-inline: auto; gap: 8px;
     }
-    .app-preview-copy p { margin: 0; color: var(--muted); font-size: 16px; line-height: 1.65; }
+    .hero-cta .btn { padding: 11px 8px; font-size: 13px; max-width: none; }
+    .hero .hero-version { margin-top: 8px; }
+
     .shot-device {
       position: relative; container-type: inline-size; padding: 7px; border-radius: 12.4% / 7%;
       background: linear-gradient(135deg, #706880, #221e2f 32%, #0c0a14 73%, #494054);
@@ -335,11 +315,10 @@
     .demo-history { padding: 3cqw 4cqw; border-radius: 4cqw; background: #ffffffcf; }
     .demo-history strong { font-size: 3.4cqw; }
     .demo-history p { margin: 1cqw 0 0; color: #59536f; font-size: 3.1cqw; line-height: 1.4; }
-    @media (max-width: 560px) {
-      .app-preview { grid-template-columns: minmax(0, 248px); gap: 24px; margin-bottom: 70px; }
-      .app-preview-copy { text-align: center; }
-      .app-preview-copy h2 { margin-bottom: 10px; }
-      .app-preview-copy p { font-size: 14px; }
+    @media (max-width: 480px) {
+      .app-preview { width: min(260px, 100%); margin-bottom: 60px; }
+      .hero { padding-block: 18px 22px; }
+      .hero .hero-sub { font-size: 15px; }
     }
 
     /* ── SECTION SHARED ── */
@@ -509,14 +488,17 @@
       font-weight: 600;
     }
     .explain-note {
-      margin-top: 36px;
-      padding: 18px 20px;
-      border-radius: 14px;
-      background: var(--primary-light);
-      font-size: 14px;
+      margin-top: 24px;
+      padding: 14px 16px;
+      border: 1px solid #d9c6b6;
+      border-radius: 12px;
+      background: #f0e2d6;
+      font-size: 13px;
       line-height: 1.6;
-      color: var(--text);
+      color: #57463d;
     }
+
+    .explain-note a { color: #654838; text-underline-offset: 3px; }
 
     .how {
       padding: 0 16px 120px;
@@ -669,6 +651,35 @@
       gap: 10px;
     }
 
+    .hero-version { margin-top: 12px; color: var(--muted); font-size: 13px; }
+    .cta-btns { width: min(100%, 340px); margin-inline: auto; }
+    .cta-btns > .btn, .cta-stores { width: 100%; max-width: none; }
+    .cta-stores { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .cta-stores .btn { min-width: 0; padding-inline: 8px; font-size: 13px; gap: 5px; }
+    .version-badge {
+      flex: none; padding: 2px 6px; border-radius: 999px;
+      color: var(--primary); background: var(--primary-light);
+      font-size: 10px; font-weight: 750; white-space: nowrap;
+    }
+    .btn-primary .version-badge { background: #ffffff30; color: #fff; }
+    .btn:disabled {
+      background: #f0eef5; border-color: #e0dce8; color: #777181;
+      box-shadow: none; cursor: default; transform: none;
+    }
+    @media (max-width: 400px) {
+      .cta-stores .btn { flex-wrap: wrap; line-height: 1.2; padding-block: 9px; }
+    }
+
+    .cta-bottom { scroll-margin-top: 76px; }
+    .cta-links {
+      list-style: none; width: min(100%, 340px); margin: 18px auto 0;
+      padding: 14px 0 0; border-top: 1px solid var(--border);
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px;
+      font-size: 12px; line-height: 1.4;
+    }
+    .cta-links a { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
+    .cta-links a:hover { color: var(--text); }
+
     /* ── FOOTER ── */
     footer {
       padding: 24px 20px 32px;
@@ -714,11 +725,9 @@
 
 <!-- HERO -->
 <section class="hero reveal">
-  <div class="hero-tag">Ранний доступ открыт</div>
-  <h1>Почему вчера<br>был <em>тяжёлый</em><br>день?</h1>
+  <h1>Почему вчера был <em>тяжёлый</em> день?</h1>
   <p class="hero-sub">
-    Companion сам читает твой сон, шаги и экранное время — и каждое утро
-    объясняет, чего ждать от дня. Без дневников и ручного ввода.
+    Companion замечает, как сон, шаги и экранное время связаны с твоим днём, и каждое утро даёт прогноз.
   </p>
   <div class="hero-cta">
     <a href="https://www.rustore.ru/catalog/app/ru.keegoo.companion" data-goal="RuStore"
@@ -730,9 +739,10 @@
       Скачать APK
     </a>
   </div>
+  <p class="hero-version">Актуальная версия <strong>1.1.3</strong></p>
 </section>
 
-<section class="app-preview" id="screenshots" aria-labelledby="app-preview-title">
+<section class="app-preview" id="screenshots" aria-label="Главный экран Companion">
   <div class="shot-device">
     <div class="shot-screen">
       <!-- Статичный макет главного экрана из demo-pitch. -->
@@ -764,10 +774,6 @@
         </div>
       </div>
     </div>
-  </div>
-  <div class="app-preview-copy">
-    <h2 id="app-preview-title">День на одном экране</h2>
-    <p>Утром Companion даёт прогноз по сну, шагам и экранному времени. Днём можно посмотреть, как меняется твой ритм, и открыть разбор.</p>
   </div>
 </section>
 
@@ -842,7 +848,7 @@
       <div class="step-num">1</div>
       <div class="step-body">
         <h3>Ночью — сбор и анализ</h3>
-        <p>WorkManager тихо собирает данные за день. Модель строит прогноз пока ты спишь.</p>
+        <p>Пока ты спишь, Companion смотрит, как прошёл твой день, и готовит прогноз на утро.</p>
       </div>
     </div>
     <div class="step reveal" style="--reveal-delay: 0.1s">
@@ -927,19 +933,22 @@
     <div class="cta-btns">
       <a href="https://www.rustore.ru/catalog/app/ru.keegoo.companion" data-goal="RuStore"
          class="btn btn-primary">
-        Установить из RuStore
+        Установить из RuStore <span class="version-badge">1.1.3</span>
       </a>
-      <a href="https://github.com/KeeGooRoomiE/sber500-companion/releases/latest/download/companion-latest.apk" data-goal="apk"
-         class="btn btn-ghost">
-        Скачать APK
-      </a>
-      <a href="https://t.me/keegooroomie/481" class="btn btn-ghost">
-        Прочитать в канале
-      </a>
-      <a href="https://github.com/KeeGooRoomiE/sber500-companion" class="btn btn-ghost">
-        Исходный код на GitHub
-      </a>
+      <div class="cta-stores">
+        <a href="https://github.com/KeeGooRoomiE/sber500-companion/releases/latest/download/companion-latest.apk" data-goal="apk"
+           class="btn btn-ghost">
+          Скачать APK <span class="version-badge">1.1.3</span>
+        </a>
+        <button type="button" class="btn btn-ghost" disabled>Google Play скоро</button>
+      </div>
     </div>
+    <ul class="cta-links" aria-label="Подробнее о Companion">
+      <li><a href="/changelog">Список изменений</a></li>
+      <li><a href="https://t.me/keegooroomie/481">Прочитать в канале</a></li>
+      <li><a href="https://github.com/KeeGooRoomiE/sber500-companion">Исходный код на GitHub</a></li>
+      <li><a href="mailto:spartan.dgs.121@icloud.com">Предложить изменения</a></li>
+    </ul>
   </div>
 </section>
 
@@ -947,6 +956,7 @@
   <p>
     <a href="https://github.com/KeeGooRoomiE/sber500-companion">GitHub</a> ·
     <a href="metrics.html">Метрики проекта</a> ·
+    <a href="user-behaviour/">Пользовательские сценарии</a> ·
     <a href="privacy.html">Политика конфиденциальности</a>
   </p>
   <p style="margin-top:6px">
