@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Список изменений · Companion</title>
+  <meta name="description" content="Что изменилось в версиях Companion для Android.">
+  <link rel="canonical" href="https://companion-app.ru/changelog/">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <style>
+    :root {
+      color: #18181b;
+      background: #f7f6ff;
+      font: 16px/1.6 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --primary: #5543b6;
+      --line: #ded8f2;
+      --muted: #625e73;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: radial-gradient(ellipse at 82% 0, #f8e5ee, transparent 540px); }
+    a { color: var(--primary); text-underline-offset: 3px; }
+    .top {
+      max-width: 760px; margin: 12px auto 0; padding: 10px 18px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px 16px; border: 1px solid var(--line); border-radius: 24px; background: #f7f6ff;
+    }
+    .brand { font-weight: 800; text-decoration: none; }
+    .top a:last-child { font-size: 14px; }
+    main { max-width: 760px; padding: 42px 18px 56px; margin: auto; }
+    h1 { font-size: clamp(32px, 7vw, 52px); line-height: 1.08; letter-spacing: -.05em; margin: 0; }
+    .intro { color: var(--muted); margin: 12px 0 24px; }
+    .versions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 26px; }
+    .versions a { padding: 3px 11px; border: 1px solid var(--line); border-radius: 999px; background: #fff; font-size: 13px; }
+    .release {
+      padding: clamp(16px, 4vw, 28px); margin-bottom: 14px; border: 1px solid var(--line);
+      border-radius: 20px; background: #fff; scroll-margin-top: 16px;
+    }
+    .release header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 14px; }
+    h2 { font-size: 25px; letter-spacing: -.03em; margin: 0; }
+    time { color: var(--muted); font-size: 13px; }
+    .release ul { padding: 0; margin: 14px 0 0; list-style: none; }
+    .release li + li { margin-top: 12px; }
+    .kind { display: inline-block; font-size: 11px; font-weight: 750; padding: 1px 7px; border-radius: 999px; margin-right: 5px; background: #ede9ff; color: #51409d; }
+    .fixed { background: #e4f2e9; color: #235a41; }
+    .changed { background: #f5eadc; color: #734f26; }
+    .source { margin: 16px 0 0; font-size: 13px; }
+    .note { color: var(--muted); font-size: 13px; margin: 0 0 16px; }
+    @media (max-width: 792px) { .top { margin-inline: 12px; } }
+  </style>
+</head>
+<body>
+  <nav class="top" aria-label="Навигация">
+    <a class="brand" href="../">companion</a>
+    <a href="../#download">Скачать</a>
+  </nav>
+
+  <main>
+    <h1>Список изменений</h1>
+    <p class="intro">История Companion для Android: новые возможности, улучшения и исправления.</p>
+    <nav class="versions" aria-label="Версии Companion">
+      <a href="#v1.1.3">1.1.3</a><a href="#v1.1.1">1.1.1</a><a href="#v1.1.0">1.1.0</a>
+      <a href="#v1.0.2">1.0.2</a><a href="#v1.0.1">1.0.1</a><a href="#v1.0.0">1.0.0</a>
+    </nav>
+    <p class="note">Даты указаны по тегам GitHub.</p>
+
+    <article class="release" id="v1.1.3">
+      <header><h2>1.1.3</h2><time datetime="2026-11-29">29 ноября 2026</time></header>
+      <ul>
+        <li><span class="kind">Новое</span> <strong>Чат с Companion.</strong> Его можно открыть с главного экрана или через «Поговорим?» на экране вопросов. Спроси про свой день, сон, шаги или экранное время.</li>
+        <li><span class="kind">Новое</span> <strong>Готовые вопросы и свободный ввод.</strong> Можно выбрать подсказку, написать свой вопрос или ответить на ежедневный вопрос прямо в чате. История переписки хранится на устройстве.</li>
+        <li><span class="kind">Новое</span> <strong>Память чата.</strong> Можно попросить Companion запомнить деталь о тебе и узнать, какие сведения уже сохранены.</li>
+      </ul>
+      <p class="source"><a href="https://github.com/KeeGooRoomiE/sber500-companion/releases/tag/v1.1.3">Версия 1.1.3 на GitHub</a></p>
+    </article>
+
+    <article class="release" id="v1.1.1">
+      <header><h2>1.1.1</h2><time datetime="2026-11-14">14 ноября 2026</time></header>
+      <ul>
+        <li><span class="kind changed">Улучшено</span> <strong>Первый запуск стал короче.</strong> Companion сначала объясняет, зачем нужен доступ к экранному времени, затем предлагает посмотреть короткий разбор. Доступ к сну и шагам можно добавить отдельно для более точного прогноза.</li>
+        <li><span class="kind">Новое</span> <strong>Подсказки в первые дни.</strong> Пока история ещё собирается, на главном экране появляются короткие наблюдения по доступным данным.</li>
+        <li><span class="kind">Новое</span> <strong>Дневное уведомление.</strong> Около середины дня Companion может прислать короткое наблюдение. Если приложение недавно открывали, уведомление пропускается.</li>
+        <li><span class="kind">Новое</span> <strong>Ответ из шторки.</strong> Если к утреннему прогнозу есть вопрос с вариантами, выбрать ответ можно прямо в уведомлении.</li>
+        <li><span class="kind changed">Улучшено</span> <strong>Уведомления и разбор дня.</strong> Добавлена поддержка RuStore Push. Перед разбором приложение обновляет данные дня, чтобы учесть последние изменения.</li>
+        <li><span class="kind changed">Улучшено</span> Обновились иконка приложения и реакции орба. Внизу экрана вопросов появилась связь с автором.</li>
+      </ul>
+      <p class="source"><a href="https://github.com/KeeGooRoomiE/sber500-companion/releases/tag/v1.1.1">Версия 1.1.1 на GitHub</a></p>
+    </article>
+
+    <article class="release" id="v1.1.0">
+      <header><h2>1.1.0</h2><time datetime="2026-11-04">4 ноября 2026</time></header>
+      <ul>
+        <li><span class="kind changed">Улучшено</span> <strong>Нумерация сборки.</strong> Тег 1.1.0 фиксирует новую нумерацию пакета. В пользовательском коде относительно 1.0.2 изменений нет.</li>
+      </ul>
+      <p class="source"><a href="https://github.com/KeeGooRoomiE/sber500-companion/tree/v1.1.0">Тег 1.1.0 на GitHub</a></p>
+    </article>
+
+    <article class="release" id="v1.0.2">
+      <header><h2>1.0.2</h2><time datetime="2026-11-04">4 ноября 2026</time></header>
+      <ul>
+        <li><span class="kind fixed">Исправлено</span> <strong>Учёт завершения знакомства.</strong> В аналитике первый запуск считается завершённым после последнего шага. Раньше это событие могло потеряться, если человек закрывал приложение, пока оно загружало историю.</li>
+      </ul>
+      <p class="source"><a href="https://github.com/KeeGooRoomiE/sber500-companion/tree/v1.0.2">Тег 1.0.2 на GitHub</a></p>
+    </article>
+
+    <article class="release" id="v1.0.1">
+      <header><h2>1.0.1</h2><time datetime="2026-11-04">4 ноября 2026</time></header>
+      <ul>
+        <li><span class="kind fixed">Исправлено</span> <strong>Минуты в разборе дня.</strong> Длительности передаются полными словами, чтобы короткая запись вроде «5м» не превращалась в ответе в пять часов.</li>
+        <li><span class="kind changed">Улучшено</span> <strong>Сравнение с предыдущими днями.</strong> Разбор учитывает отдельные дни из истории, поэтому может опираться на факты, когда говорит про вчера или позавчера.</li>
+        <li><span class="kind changed">Улучшено</span> <strong>Учёт использования.</strong> Добавили источник установки и события открытия разбора дня, итогов недели, уточнений и «Хочу ещё». Эти события помогают понять, какими возможностями пользуются чаще.</li>
+      </ul>
+      <p class="source"><a href="https://github.com/KeeGooRoomiE/sber500-companion/tree/v1.0.1">Тег 1.0.1 на GitHub</a></p>
+    </article>
+
+    <article class="release" id="v1.0.0">
+      <header><h2>1.0.0</h2><time datetime="2026-10-03">3 октября 2026</time></header>
+      <ul>
+        <li><span class="kind">Новое</span> <strong>«Как идёт день» под прогнозом.</strong> Companion сравнивает текущий день с обычным, пока он ещё не закончился.</li>
+        <li><span class="kind">Новое</span> <strong>Наблюдения по показателям.</strong> По нажатию на экранное время, сон или разблокировки открывается график и короткое наблюдение. В истории можно посмотреть, сошёлся ли прошлый прогноз с итогом дня.</li>
+        <li><span class="kind">Новое</span> <strong>Разбор после вечерней оценки.</strong> Если добавить к оценке дня тег вроде «Работа» или «Сон», Companion сравнит такие дни с остальными.</li>
+        <li><span class="kind">Новое</span> <strong>«Твой профиль» и вопрос дня.</strong> В «Расскажи о себе» появилась карточка с наблюдениями и возможность уточнить её ответом. Короткий вопрос с вариантами также может появиться над прогнозом.</li>
+        <li><span class="kind changed">Улучшено</span> <strong>Орб реагирует на касания.</strong> Несколько быстрых нажатий на экране «Расскажи о себе» вызывают короткую реплику. При прокрутке орб сворачивается и возвращается при движении обратно.</li>
+      </ul>
+      <p class="source"><a href="https://github.com/KeeGooRoomiE/sber500-companion/releases/tag/v1.0.0">Версия 1.0.0 на GitHub</a></p>
+    </article>
+
+    <a href="https://github.com/KeeGooRoomiE/sber500-companion/releases">Все релизы, включая ранние 0.x, на GitHub</a>
+  </main>
+</body>
+</html>
