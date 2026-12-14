@@ -8,6 +8,7 @@
   <title>Демо Companion</title>
   <script>
     document.documentElement.classList.toggle('render', new URLSearchParams(location.search).has('render'));
+    document.documentElement.classList.toggle('embed-home', new URLSearchParams(location.search).get('embed') === 'home');
   </script>
   <style>
     @font-face {
@@ -509,6 +510,13 @@
       .fullscreen { grid-column: 4; grid-row: 2; justify-self: end; }
       .scenes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
+    .embed-home, .embed-home body { color-scheme: light; background: transparent; overflow: hidden; }
+    .embed-home .player { width: 100%; padding: 0; }
+    .embed-home .player-header, .embed-home .controls, .embed-home .scenes,
+    .embed-home .story { display: none; }
+    .embed-home .viewport { height: 100dvh; aspect-ratio: auto; border-radius: 0; background: transparent; box-shadow: none; }
+    .embed-home .stage { width: 432px; height: 864px; background: transparent; }
+    .embed-home .device { top: 4px; left: 2px; height: 856px; }
   </style>
 </head>
 <body>
@@ -1051,8 +1059,12 @@
       else play();
     }
 
+    const embeddedHome = document.documentElement.classList.contains('embed-home');
+
     function resizeStage() {
-      const scale = Math.min(viewport.clientWidth / 1920, viewport.clientHeight / 1080);
+      const width = embeddedHome ? 432 : 1920;
+      const height = embeddedHome ? 864 : 1080;
+      const scale = Math.min(viewport.clientWidth / width, viewport.clientHeight / height);
       stage.style.setProperty('--stage-scale', scale);
     }
 
@@ -1100,12 +1112,13 @@
     };
     window.READY = false;
     const params = new URLSearchParams(location.search);
-    setPosition(Number(params.get('t')));
+    setPosition(embeddedHome ? 13 : Number(params.get('t')));
     resizeStage();
     Promise.all([document.fonts.ready, ...[...document.images].map(img => img.decode())]).then(() => {
       alignForecastGradient();
       window.READY = true;
-      if (params.has('play')) play();
+      if (embeddedHome) paint(position);
+      else if (params.has('play')) play();
     });
   </script>
 </body>
