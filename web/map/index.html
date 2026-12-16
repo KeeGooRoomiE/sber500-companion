@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Карта сайта · Companion</title>
+  <meta name="description" content="Страницы Companion, аналитика проекта, рабочие инструменты и архив прототипов.">
+  <link rel="canonical" href="https://companion-app.ru/map/">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #F7F6FF;
+      --surface: #FFF;
+      --primary: #5142C4;
+      --text: #18181B;
+      --muted: #58566B;
+      --line: #E5E0F6;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 1rem/1.55 Inter, system-ui, sans-serif;
+    }
+
+    a { color: var(--primary); text-underline-offset: .18em; }
+    a:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
+
+    main {
+      max-width: 62rem;
+      margin: 0 auto;
+      padding: clamp(1.25rem, 5vw, 3.5rem) clamp(1rem, 4vw, 2rem) 4rem;
+    }
+
+    .back { font-weight: 700; }
+    h1 {
+      margin: 1.5rem 0 .45rem;
+      font-size: clamp(2.25rem, 7vw, 3.75rem);
+      line-height: 1.1;
+      letter-spacing: -.045em;
+    }
+    .intro { margin: 0; color: var(--muted); }
+
+    nav { margin-top: 1.5rem; }
+    nav ul { display: flex; flex-wrap: wrap; gap: .5rem; }
+    nav a {
+      display: block;
+      padding: .45rem .8rem;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--surface);
+      font-size: .9rem;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    nav a:hover { background: #EDE9FF; }
+
+    section { margin-top: 2.25rem; scroll-margin-top: 1rem; }
+    h2 { margin: 0 0 .65rem; font-size: 1.35rem; }
+    h3 { margin: 1.35rem 0 .5rem; font-size: 1rem; }
+    ul { margin: 0; padding: 0; list-style: none; }
+    .pages {
+      border: 1px solid var(--line);
+      border-radius: 1rem;
+      background: var(--surface);
+    }
+    .pages li {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      gap: .2rem 1.25rem;
+      padding: .8rem 1rem;
+    }
+    .pages li + li { border-top: 1px solid var(--line); }
+    .pages a { width: fit-content; font-weight: 600; }
+    .pages p { margin: 0; color: var(--muted); }
+
+    @media (max-width: 42rem) {
+      .pages li { grid-template-columns: minmax(0, 1fr); }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <a class="back" href="/">← На главную Companion</a>
+    <h1>Карта сайта</h1>
+    <p class="intro">Страницы приложения, аналитика проекта, рабочие инструменты и архив прототипов.</p>
+    <nav aria-label="Разделы карты сайта">
+      <ul>
+        <li><a href="#app">Приложение</a></li>
+        <li><a href="#analytics">Аналитика</a></li>
+        <li><a href="#tools">Рабочие материалы</a></li>
+        <li><a href="#archive">Архив прототипов</a></li>
+        <li><a href="#technical">Технические ссылки</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <section id="app">
+    <h2>Приложение</h2>
+    <ul class="pages">
+      <li><a href="/">Главная</a><p>Как работает Companion, что он показывает и где скачать приложение для Android.</p></li>
+      <li><a href="/changelog/">Список изменений</a><p>Новые функции и исправления по версиям приложения.</p></li>
+      <li><a href="/privacy.html">Политика конфиденциальности</a><p>Какие данные использует приложение, зачем они нужны и как обрабатываются.</p></li>
+      <li><a href="/demo-pitch/">Демо Companion</a><p>Анимированная презентация со сценами из приложения для показа на питче.</p></li>
+      <li><a href="/map/" aria-current="page">Карта сайта</a><p>Каталог страниц Companion, который ты сейчас смотришь.</p></li>
+    </ul>
+  </section>
+
+  <section id="analytics">
+    <h2>Аналитика и отчёты</h2>
+    <ul class="pages">
+      <li><a href="/metrics.html">Метрики проекта</a><p>Живая панель с регистрациями, активностью, вызовами LLM и расходом бюджета.</p></li>
+      <li><a href="/user-behaviour/">Пользовательские сценарии</a><p>Какие функции используют, в какое время возвращаются и насколько глубоко заходят в чат.</p></li>
+      <li><a href="/metrics/preview/">Привлечение · первый отчёт</a><p>Итоги первой недели рекламы с когортами, стоимостью регистрации и прогнозом активности до 2 декабря.</p></li>
+      <li><a href="/merketing-preview/">Привлечение · архив кампании</a><p>Снимок данных на 12 ноября 2026 года с прогнозом до 8 декабря.</p></li>
+      <li><a href="/metrics-mock.html">Макет метрик</a><p>Стенд на тестовых данных для проверки графиков и карточек панели.</p></li>
+    </ul>
+  </section>
+
+  <section id="tools">
+    <h2>Разработка и рабочие материалы</h2>
+    <ul class="pages">
+      <li><a href="/editor/">Редактор Companion</a><p>Вход в инструменты для настройки орба и просмотра макетов приложения.</p></li>
+      <li><a href="/editor/screens.html">Редактор экранов</a><p>Интерактивные моки главного экрана, онбординга и вопросов для проверки состояний и съёмки скриншотов.</p></li>
+      <li><a href="/editor/orb.html">Редактор орба</a><p>Настройка вида и движения анимированной сферы Companion для медиа.</p></li>
+      <li><a href="/screens/home.html">Главный экран для скриншота</a><p>HTML-макет на тестовых данных для рендера изображения лендинга.</p></li>
+      <li><a href="/variant-artifacts/">Варианты креативов</a><p>Галерея рекламных концепций, фонов и готовых баннеров.</p></li>
+      <li><a href="/icon-candidates/">Кандидаты иконки приложения</a><p>Три варианта иконки для сравнения перед выбором оформления.</p></li>
+      <li><a href="/icon-candidate/">Иконки оценки дня</a><p>Стенд с вариантами значков для оценки дня внутри приложения.</p></li>
+    </ul>
+  </section>
+
+  <section id="archive">
+    <h2>Архив прототипов</h2>
+    <h3>Главный экран</h3>
+    <ul class="pages">
+      <li><a href="/homepage-candidate/">Первый вариант</a><p>Сравнение утреннего, дневного и облегчённого экранов с прогнозом и лентой часов.</p></li>
+      <li><a href="/homepage-candidate/v2/">Главный экран v2</a><p>Одна панель для прогноза и графика в утреннем и дневном сценариях.</p></li>
+      <li><a href="/homepage-candidate/v3/">Главный экран v3</a><p>Проверка длинных прогнозов, графиков и вечернего чек-ина на разных компоновках.</p></li>
+      <li><a href="/homepage-candidate/v4/">Главный экран v4</a><p>Одна колонка с полным текстом прогноза и панелью из v3.</p></li>
+      <li><a href="/homepage-candidate/v5/">Главный экран v5</a><p>Три слайда с вертикальным перелистыванием и навигацией по точкам.</p></li>
+      <li><a href="/homepage-candidate/v6/">Главный экран v6</a><p>Макет со шторками для объяснения прогноза и разбора дня.</p></li>
+      <li><a href="/homepage-candidate/v7/">Главный экран v7</a><p>Компоновка действий с отдельными входами в историю прогнозов и разбор недели.</p></li>
+      <li><a href="/homepage-candidate/v8/">Главный экран v8</a><p>Продолжение версии со шторками с вариантами оценки дня и карточками прошлых прогнозов.</p></li>
+    </ul>
+    <h3>Онбординг</h3>
+    <ul class="pages">
+      <li><a href="/onboarding-reveal/">Первый вариант онбординга</a><p>Прототип первого знакомства с приложением, где прогноз постепенно проявляется.</p></li>
+      <li><a href="/onboarding-reveal/v2/">Онбординг v2</a><p>Три основных экрана и дополнительный шаг для тех, кто хочет уточнить прогноз.</p></li>
+      <li><a href="/onboarding-reveal/v3/">Онбординг v3</a><p>Разбор данных раскрывается по кнопке. График убран из этого сценария.</p></li>
+    </ul>
+  </section>
+
+  <section id="technical">
+    <h2>Технические ссылки</h2>
+    <ul class="pages">
+      <li><a href="/demo-pitch/?embed=home">Главный экран из демо</a><p>Встраиваемый кадр демо-питча, который показывается на лендинге.</p></li>
+      <li><a href="/demo-pitch/?render=1">Демо в режиме рендера</a><p>Режим без элементов управления для записи и экспорта видео.</p></li>
+      <li><a href="/screens/home.html?frame=1">Макет в рамке телефона</a><p>Версия макета главного экрана для рендера промоизображения.</p></li>
+      <li><a href="/sitemap.xml">XML-карта</a><p>Список страниц для поисковых роботов.</p></li>
+      <li><a href="/robots.txt">Правила обхода</a><p>Настройки обхода сайта поисковыми роботами.</p></li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>
