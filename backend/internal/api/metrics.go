@@ -599,6 +599,7 @@ func (m *Metrics) compute(ctx context.Context) (*MetricsResponse, error) {
 		    WHERE call_type = 'tool' AND component = 'morning_api'
 		)
 		SELECT count(*) FROM scoped s
+		LEFT JOIN fetched f ON f.user_id = s.user_id AND f.day = s.day
 		WHERE `+scoredEventSQL+`
 	`, devs, today, historyDays-1, tz).Scan(&scoredWindow); err != nil {
 		return nil, err
@@ -1050,6 +1051,7 @@ func (m *Metrics) scoring(ctx context.Context, devs []string, today time.Time, t
 		    WHERE call_type = 'tool' AND component = 'morning_api'
 		), calls AS MATERIALIZED (
 		    SELECT s.day, count(*) AS n FROM scoped s
+		    LEFT JOIN fetched f ON f.user_id = s.user_id AND f.day = s.day
 		    WHERE `+scoredEventSQL+`
 		    GROUP BY s.day
 		)

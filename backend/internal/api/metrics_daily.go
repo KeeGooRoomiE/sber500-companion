@@ -161,14 +161,14 @@ func (m *DailyMetrics) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// scoredEventSQL operates on scoped event s and the fetched user/day pairs. A row that
+// scoredEventSQL operates on scoped event s left-joined to distinct fetched user/day pairs f. A row that
 // qualifies through more than one branch is still counted once. Successful generation
 // is a proxy for a personalized notification, since presentation is not logged.
 const scoredEventSQL = `(
     s.call_type = 'llm' AND (
         s.trigger <> 'scheduled'
         OR (s.component IN ('llm_morning', 'llm_insight') AND s.result = 'ok')
-        OR EXISTS (SELECT 1 FROM fetched f WHERE f.user_id = s.user_id AND f.day = s.day)
+        OR f.user_id IS NOT NULL
     )
 ) OR (
     s.call_type = 'tool' AND s.trigger = 'user_action' AND (
@@ -202,6 +202,8 @@ func (m *DailyMetrics) compute(ctx context.Context, from, to, today time.Time) (
 		    WHERE ts >= ($2::date::timestamp AT TIME ZONE $4)
 		      AND ts <  (($3::date + 1)::timestamp AT TIME ZONE $4)
 		      AND NOT (user_id = ANY($1))
+		      AND (call_type = 'llm' OR (call_type = 'tool'
+		           AND component IN ('morning_api', 'checkin', 'notification_opened', 'chat_redirect')))
 		), fetched AS (
 		    -- (person, day) pairs where the prepared forecast was actually collected
 		    SELECT DISTINCT user_id, day FROM scoped
@@ -215,7 +217,8 @@ func (m *DailyMetrics) compute(ctx context.Context, from, to, today time.Time) (
 		               OR (s.trigger = 'scheduled' AND s.component IN ('llm_morning', 'llm_insight'))
 		           )) AS extra_ai_requests
 		    FROM scoped s
-		    GROUP BY 1
+		    LEFT JOIN fetched f ON f.user_id = s.user_id AND f.day = s.day
+		    GROUP BY s.day
 		), active AS (
 		    SELECT date AS day, count(*) AS dau
 		    FROM user_activity
