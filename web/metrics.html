@@ -362,7 +362,7 @@
       { label: 'День периода', value: `${sc.day} / ${sc.days}`,
         target: sc.state === 'finished' ? 'период завершён' : period,
         pct: sc.day / sc.days * 100, ok: true, color: '#6B5CE7' },
-      { label: 'DAU сегодня', value: nf(sc.dau_today),
+      { label: sc.state === 'finished' ? `DAU за ${ruDate(sc.to)}` : 'DAU сегодня', value: nf(sc.dau_today),
         target: `порог ≥ ${nf(sc.dau_threshold)}`,
         pct: Math.min(100, sc.dau_today / sc.dau_threshold * 100), ok: sc.dau_today >= sc.dau_threshold, color: '#6B5CE7' },
       { label: 'DAU устойчиво', value: `${reached} / ${req}`,
