@@ -91,7 +91,7 @@ func TestDailyComputeOnDatabase(t *testing.T) {
 		{Date: "2026-11-02", DAU: 1, LLMRequests: 1, TotalUsers: 1, NewActiveUsers: 1, NewAIDAU: 1, NewAIUsers: 1, NewLLMRequests: 1, IsFinal: true, RetainedD1: &zero, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
 		// Four LLM calls, a morning fetch, a check-in, a notification open and a chat redirect.
 		// ToolRequests is always 0: the product makes no tool/function calls.
-		{Date: "2026-11-03", DAU: 2, LLMRequests: 8, TotalUsers: 2, NewUsers: 1, NewActiveUsers: 1, NewAIDAU: 1, NewLLMRequests: 1, IsFinal: true, RetainedD1: &zero, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
+		{Date: "2026-11-03", DAU: 2, LLMRequests: 8, TotalUsers: 2, NewUsers: 1, NewActiveUsers: 1, NewAIDAU: 1, NewLLMRequests: 4, IsFinal: true, RetainedD1: &zero, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
 		{Date: "2026-11-04", TotalUsers: 2, IsFinal: true, RetainedD1: &zero, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
 	}
 	if len(got) != len(want) {
@@ -106,7 +106,7 @@ func TestDailyComputeOnDatabase(t *testing.T) {
 	// A narrower export must not re-activate u1 on the day of a repeat action.
 	narrow, err := m.compute(ctx, day("2026-11-03"), day("2026-11-03"), today)
 	if err != nil || len(narrow) != 1 || narrow[0].NewActiveUsers != 1 ||
-		narrow[0].NewAIUsers != 0 || narrow[0].NewAIDAU != 1 || narrow[0].NewLLMRequests != 1 {
+		narrow[0].NewAIUsers != 0 || narrow[0].NewAIDAU != 1 || narrow[0].NewLLMRequests != 4 {
 		t.Fatalf("first activity with clipped range: %+v, err %v", narrow, err)
 	}
 

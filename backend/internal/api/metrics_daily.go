@@ -35,9 +35,11 @@ import (
 //     prepared forecast, saving a check-in), which the spec excludes by name.
 //   - total_users / new_users: users by registration date.
 //   - new_active_users: people on the Moscow date of their first logged core action.
-//   - new_ai_dau / new_ai_users / new_llm_requests: alternative Disrupt methodology.
-//     Counts distinct chat requests with a provider attempt and successful explicit
-//     follow-up, Explore and weekly review calls. First use looks across all history.
+//   - new_ai_dau / new_ai_users: users who initiated a chat, follow-up, Explore or weekly
+//     review call. First use looks across all history.
+//   - new_llm_requests: deduplicated chat requests and successful follow-up, Explore,
+//     weekly review, morning forecast, insight and day review calls. Successful scheduled
+//     personal morning forecasts and midday insights also count.
 //   - retained_dN: users registered on this date and active on exactly date + N.
 //     The value is null until the activity date closes.
 //
@@ -194,7 +196,8 @@ func (m *DailyMetrics) compute(ctx context.Context, from, to, today time.Time) (
 		WITH days AS (
 		    SELECT d::date AS day FROM generate_series($2::date, $3::date, interval '1 day') d
 		), scoped AS (
-		    SELECT user_id, call_type, component, trigger, result, (ts AT TIME ZONE $4)::date AS day
+		    SELECT user_id, call_type, component, trigger, result, user_visible,
+		           (ts AT TIME ZONE $4)::date AS day
 		    FROM call_log
 		    WHERE ts >= ($2::date::timestamp AT TIME ZONE $4)
 		      AND ts <  (($3::date + 1)::timestamp AT TIME ZONE $4)
@@ -205,7 +208,12 @@ func (m *DailyMetrics) compute(ctx context.Context, from, to, today time.Time) (
 		    WHERE call_type = 'tool' AND component = 'morning_api'
 		), calls AS (
 		    SELECT s.day,
-		           count(*) FILTER (WHERE `+scoredEventSQL+`) AS requests
+		           count(*) FILTER (WHERE `+scoredEventSQL+`) AS requests,
+		           count(*) FILTER (WHERE s.call_type = 'llm' AND s.result = 'ok' AND (
+		               (s.trigger = 'user_action' AND s.user_visible
+		                    AND s.component IN ('llm_morning', 'llm_insight', 'llm_day_review'))
+		               OR (s.trigger = 'scheduled' AND s.component IN ('llm_morning', 'llm_insight'))
+		           )) AS extra_ai_requests
 		    FROM scoped s
 		    GROUP BY 1
 		), active AS (
@@ -286,7 +294,7 @@ func (m *DailyMetrics) compute(ctx context.Context, from, to, today time.Time) (
 		       coalesce(new_active.n, 0),
 		       coalesce(ai_daily.dau, 0),
 		       coalesce(ai_new.n, 0),
-		       coalesce(ai_daily.requests, 0),
+		       coalesce(ai_daily.requests, 0) + coalesce(calls.extra_ai_requests, 0),
 		       CASE WHEN days.day + 1  < $5::date THEN coalesce(retention.d1, 0)  END,
 		       CASE WHEN days.day + 3  < $5::date THEN coalesce(retention.d3, 0)  END,
 		       CASE WHEN days.day + 7  < $5::date THEN coalesce(retention.d7, 0)  END,
