@@ -1,0 +1,471 @@
+.app-profile {
+  height: 100%;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--text);
+  background: var(--bg);
+  line-height: 1.4;
+}
+
+.app-profile :where(h1, h2, h3, p, pre) {
+  margin: 0;
+}
+
+.app-profile [hidden] {
+  display: none;
+}
+
+.app-profile button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.app-profile button:disabled {
+  cursor: default;
+  opacity: .46;
+}
+
+.app-profile :where(button, a, input):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
+.app-profile :where(.pr-toolbar, .pr-content) {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 640px;
+  margin-inline: auto;
+  padding-inline: 20px;
+}
+
+.app-profile .pr-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: calc(56px + var(--safe-top, 0px));
+  padding-top: var(--safe-top, 0px);
+  background: var(--bg);
+}
+
+.app-profile .icon-button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--text);
+  background: var(--surface-variant);
+  font-size: 19px;
+  line-height: 1;
+}
+
+.app-profile .pr-content {
+  padding-top: 8px;
+  padding-bottom: calc(32px + var(--safe-bottom, 0px));
+}
+
+.app-profile .pr-intro {
+  padding-bottom: 10px;
+  text-align: center;
+}
+
+.app-profile .pr-title {
+  margin-bottom: 6px;
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 700;
+}
+
+.app-profile .pr-intro p,
+.app-profile .pr-permission p,
+.app-profile .pr-accordion-body {
+  font-size: 14px;
+}
+
+.app-profile .pr-orb-slot {
+  position: relative;
+  height: 150px;
+  display: grid;
+  place-items: center;
+}
+
+.app-profile .pr-orb {
+  position: fixed;
+  z-index: 2;
+  left: 50%;
+  top: calc(var(--safe-top) + 87px);
+  translate: -50% 0;
+  width: 104px;
+  height: 104px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--primary);
+  background: transparent;
+}
+
+.app-profile .pr-orb-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.app-profile .pr-bubble {
+  position: fixed;
+  z-index: 2;
+  left: 50%;
+  translate: -50% 0;
+  top: calc(var(--safe-top) + 53px);
+  padding: 4px 10px;
+  border: 1px solid var(--outline);
+  border-radius: 12px 12px 12px 3px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  transition: opacity 180ms ease;
+}
+
+.app-profile .pr-bubble[data-docked] {
+  opacity: 0;
+}
+
+.app-profile .pr-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0 6px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.app-profile .pr-progress progress {
+  appearance: none;
+  flex: 1;
+  width: 0;
+  height: 6px;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  color: var(--primary);
+  background: var(--outline);
+}
+
+.app-profile .pr-progress progress::-webkit-progress-bar {
+  background: var(--outline);
+}
+
+.app-profile .pr-progress progress::-webkit-progress-value {
+  border-radius: 999px;
+  background: var(--primary);
+}
+
+.app-profile .pr-progress progress::-moz-progress-bar {
+  border-radius: 999px;
+  background: var(--primary);
+}
+
+.app-profile :where(.pr-list, .pr-accordion-body, .pr-dialog-body, .pr-form) {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.app-profile .pr-list:not([hidden]) + .pr-list {
+  margin-top: 10px;
+}
+
+.app-profile .pr-section-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.app-profile .pr-permission,
+.app-profile .pr-accordion {
+  margin: 0;
+  border-radius: 16px;
+  box-shadow: none;
+}
+
+.app-profile .pr-permission {
+  display: grid;
+  gap: 6px;
+  padding: 16px;
+  border: 0;
+  background: var(--surface-variant);
+}
+
+.app-profile .pr-permission h3 {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.app-profile .pr-permission .pill {
+  justify-self: end;
+}
+
+.app-profile .pr-accordion {
+  padding: 0;
+  border: 1.5px solid transparent;
+  background: var(--surface);
+  transition: border-color 200ms ease;
+}
+
+.app-profile .pr-accordion.pr-active {
+  border-color: var(--primary);
+}
+
+.app-profile .pr-accordion-toggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 14px;
+  text-align: left;
+  background: transparent;
+  color: inherit;
+}
+
+.app-profile .pr-question-labels {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-size: 14px;
+}
+
+.app-profile .pr-question-labels strong {
+  font-weight: 600;
+}
+
+.app-profile .pr-answer {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.app-profile .pr-chevron {
+  color: var(--muted);
+  transition: transform 200ms ease;
+}
+
+.app-profile [aria-expanded='true'] .pr-chevron {
+  transform: rotate(180deg);
+}
+
+.app-profile .pr-accordion-body {
+  padding: 0 14px 14px;
+}
+
+.app-profile :where(.pr-ack, .pr-text-button) {
+  color: var(--primary);
+}
+
+.app-profile .pr-granted {
+  color: var(--good);
+}
+
+.app-profile .pr-hint {
+  font-size: 12px;
+}
+
+.app-profile .pr-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.app-profile :where(.pr-chips, .pr-dial) .chip {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--outline);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  text-align: center;
+}
+
+.app-profile .chip[aria-pressed='true'] {
+  border-color: var(--primary);
+  background: var(--primary-container);
+  color: var(--primary);
+}
+
+.app-profile .pill.filled {
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 14px;
+  min-height: 36px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.app-profile a.pill {
+  box-sizing: border-box;
+  text-decoration: none;
+  text-align: center;
+}
+
+.app-profile .pr-done,
+.app-profile .pr-accordion-body > .pr-text-button {
+  align-self: flex-start;
+}
+
+.app-profile .pr-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid var(--outline);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+
+.app-profile .pr-input::placeholder {
+  color: var(--muted);
+}
+
+.app-profile .pr-past,
+.app-profile .pr-contact {
+  text-align: center;
+}
+
+.app-profile .pr-contact {
+  padding: 20px 0 8px;
+  font-size: 12px;
+}
+
+.app-profile .pr-text-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.app-profile .pr-text-button:hover {
+  text-decoration: underline;
+}
+
+.app-profile .pr-dialog {
+  box-sizing: border-box;
+  width: min(440px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 18px 20px;
+  border: 1px solid var(--outline);
+  border-radius: 28px;
+  background: var(--surface);
+  color: var(--text);
+  overscroll-behavior: contain;
+}
+
+.app-profile .pr-dialog::backdrop {
+  background: rgb(0 0 0 / 48%);
+}
+
+.app-profile .pr-dialog-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.app-profile .pr-dialog-header h2 {
+  font-size: 20px;
+  line-height: 1.25;
+}
+
+.app-profile .pr-dialog-header button {
+  flex: 0 0 40px;
+}
+
+.app-profile .pr-dialog-body {
+  font-size: 14px;
+}
+
+.app-profile .pr-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-profile .pr-time-fields {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+.app-profile .pr-time-field {
+  display: grid;
+  width: 86px;
+  gap: 4px;
+  color: var(--muted);
+  text-align: center;
+  font-size: 12px;
+}
+
+.app-profile .pr-time-field .pr-input {
+  padding: 6px 0;
+  background: var(--surface-variant);
+  text-align: center;
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+}
+
+.app-profile .pr-time-field input::-webkit-inner-spin-button {
+  appearance: none;
+}
+
+.app-profile .pr-dial {
+  position: relative;
+  align-self: center;
+  width: min(258px, 100%);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--surface-variant);
+}
+
+.app-profile .pr-dial .pr-tick {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  min-height: 0;
+  padding: 0;
+  border-color: transparent;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 12px;
+}
+
+.app-profile .pr-diagnostics {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-profile :where(.pr-orb, .pr-bubble, .pr-chevron, .pr-accordion) {
+    transition: none;
+  }
+}
