@@ -61,6 +61,9 @@ func TestDailyComputeOnDatabase(t *testing.T) {
 	// Both successful morning forecasts count, including the one u2 never fetched.
 	full("u1", "2026-11-03T00:10:00Z", "llm", "llm_morning", "scheduled")
 	full("u1", "2026-11-03T09:00:00Z", "tool", "morning_api", "user_action")
+	exec(`INSERT INTO call_log (user_id, ts, call_type, component, trigger, user_visible, result)
+	      VALUES ('u1', '2026-11-03T09:01:00Z', 'tool', 'morning_api', 'user_action', true, 'empty'),
+	             ('u1', '2026-11-03T09:02:00Z', 'tool', 'morning_api', 'user_action', true, 'error')`)
 	full("u2", "2026-11-03T00:10:00Z", "llm", "llm_morning", "scheduled")
 	full("u2", "2026-11-03T09:00:00Z", "llm", "llm_insight", "scheduled")
 	full("u2", "2026-11-03T09:00:00Z", "tool", "push", "scheduled")
@@ -89,9 +92,9 @@ func TestDailyComputeOnDatabase(t *testing.T) {
 	want := []DailyRecord{
 		{Date: "2026-11-01", TotalUsers: 1, NewUsers: 1, IsFinal: true, RetainedD1: &one, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
 		{Date: "2026-11-02", DAU: 1, LLMRequests: 1, TotalUsers: 1, NewActiveUsers: 1, NewAIDAU: 1, NewAIUsers: 1, NewLLMRequests: 1, IsFinal: true, RetainedD1: &zero, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
-		// Four LLM calls, a morning fetch, a check-in, a notification open and a chat redirect.
+		// Four LLM calls, three morning requests, a check-in, a notification open and a chat redirect.
 		// ToolRequests is always 0: the product makes no tool/function calls.
-		{Date: "2026-11-03", DAU: 2, LLMRequests: 8, TotalUsers: 2, NewUsers: 1, NewActiveUsers: 1, NewAIDAU: 1, NewLLMRequests: 4, IsFinal: true, RetainedD1: &zero, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
+		{Date: "2026-11-03", DAU: 2, LLMRequests: 10, TotalUsers: 2, NewUsers: 1, NewActiveUsers: 1, NewAIDAU: 1, NewLLMRequests: 4, IsFinal: true, RetainedD1: &zero, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
 		{Date: "2026-11-04", TotalUsers: 2, IsFinal: true, RetainedD1: &zero, RetainedD3: &zero, RetainedD7: &zero, RetainedD14: &zero},
 	}
 	if len(got) != len(want) {
