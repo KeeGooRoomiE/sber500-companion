@@ -528,7 +528,7 @@
       <img src="../icon-candidates/b-pearl.webp" alt="" width="32" height="32">
       <div>
         <h1>Демо Companion</h1>
-        <p>Питч · 60 секунд · без звука</p>
+        <p>Питч · 50 секунд · без звука</p>
       </div>
     </header>
 
@@ -684,22 +684,22 @@
     <div class="controls" aria-label="Воспроизведение">
       <button class="control primary" id="play" type="button" aria-keyshortcuts="Space">Воспроизвести</button>
       <button class="control" id="restart" type="button">Сначала</button>
-      <input class="timeline" id="timeline" type="range" min="0" max="60" step="0.05" value="0" aria-label="Позиция в ролике">
-      <output class="clock" id="clock" for="timeline">0:00 / 1:00</output>
+      <input class="timeline" id="timeline" type="range" min="0" max="50" step="0.05" value="0" aria-label="Позиция в ролике">
+      <output class="clock" id="clock" for="timeline">0:00 / 0:50</output>
       <button class="control fullscreen" id="fullscreen" type="button" aria-keyshortcuts="F">На весь экран</button>
     </div>
     <nav class="scenes" id="scenes" aria-label="Сцены демо"></nav>
   </main>
 
   <script>
-    const DURATION = 60;
+    const DURATION = 50;
     const SCENES = [
       { start: 0, label: 'Уведомление' },
-      { start: 8, label: 'Данные дня' },
-      { start: 20, label: 'Разбор вчера' },
-      { start: 32, label: 'Вопрос в чате' },
-      { start: 46, label: 'Ответ' },
-      { start: 54, label: 'Финал' },
+      { start: 7, label: 'Данные дня' },
+      { start: 17, label: 'Разбор вчера' },
+      { start: 27, label: 'Вопрос в чате' },
+      { start: 38, label: 'Ответ' },
+      { start: 45, label: 'Финал' },
     ];
 
     const byId = id => document.getElementById(id);
@@ -723,6 +723,8 @@
       const whole = Math.floor(seconds);
       return Math.floor(whole / 60) + ':' + String(whole % 60).padStart(2, '0');
     }
+
+    const durationLabel = formatTime(DURATION);
 
     const sceneButtons = SCENES.map(({ start, label }) => {
       const button = document.createElement('button');
@@ -804,12 +806,12 @@
       { color: '#4cc9b0', period: 6, orbit: 1.22 },
     ];
     const taps = [
-      { time: 7.45, target: layers.note },
-      { time: 19.45, target: byId('open-review') },
-      { time: 30.45, target: byId('close-review') },
-      { time: 31.55, target: byId('open-chat') },
-      { time: 40.1, target: byId('send-message') },
-      { time: 53.55, target: byId('leave-chat') },
+      { time: 6.45, target: layers.note },
+      { time: 16.45, target: byId('open-review') },
+      { time: 25.45, target: byId('close-review') },
+      { time: 26.55, target: byId('open-chat') },
+      { time: 35.1, target: byId('send-message') },
+      { time: 44.55, target: byId('leave-chat') },
     ];
 
     function progress(time, start, end) {
@@ -870,7 +872,7 @@
     }
 
     function paintUnlock(time, homeOpacity) {
-      const amount = smooth(time, 7.72, 8.43);
+      const amount = smooth(time, 6.72, 7.43);
       const top = mix(290, 0, amount);
       const side = mix(20, 0, amount);
       const height = mix(layers.noteCopy.offsetHeight, layers.inner.offsetHeight, amount);
@@ -882,7 +884,7 @@
       layers.note.style.width = 'calc(100% - ' + 2 * side + 'px)';
       layers.note.style.height = height + 'px';
       layers.note.style.borderRadius = radius + 'px';
-      layers.noteCopy.style.opacity = 1 - smooth(time, 7.95, 8.25);
+      layers.noteCopy.style.opacity = 1 - smooth(time, 6.95, 7.25);
       const notification = smooth(time, 0, 0.85);
       show(layers.note, homeOpacity < 1 ? 0.76 + 0.24 * notification : 0, 10 * (1 - notification));
       show(layers.lock, homeOpacity < 1 ? 1 : 0);
@@ -898,8 +900,8 @@
 
       const home = centerInPhone(homeOrb);
       const chat = centerInPhone(chatOrb);
-      const flight = orbSpring(time, 31.93, 32.77) * (1 - orbSpring(time, 54.08, 54.92));
-      const arc = Math.sin(Math.PI * progress(time, 31.93, 32.48)) * 14;
+      const flight = orbSpring(time, 26.93, 27.77) * (1 - orbSpring(time, 45.08, 45.92));
+      const arc = Math.sin(Math.PI * progress(time, 26.93, 27.48)) * 14;
       const x = mix(home.x, chat.x, flight);
       const y = mix(home.y, chat.y, flight) - arc;
       const radius = mix(24, 36, flight) * (1 + 0.02 * (1 + Math.sin(time * 1.5)));
@@ -938,10 +940,10 @@
       ctx.fill();
 
       // The entrance borrows the three data satellites; a pending chat answer uses the thinking comet.
-      const orbitOpacity = smooth(time, 31.96, 32.25) * (1 - smooth(time, 33.65, 34.15));
+      const orbitOpacity = smooth(time, 26.96, 27.25) * (1 - smooth(time, 28.65, 29.15));
       ctx.globalAlpha = opacity * orbitOpacity;
       satellites.forEach(({ color, period, orbit }, i) => {
-        const angle = (time - 31.96) / period * 2 * Math.PI + i * 2.1;
+        const angle = (time - 26.96) / period * 2 * Math.PI + i * 2.1;
         ctx.fillStyle = color;
         ctx.beginPath();
         ctx.arc(x + Math.cos(angle) * radius * orbit, y + Math.sin(angle) * radius * orbit, radius * 0.08, 0, 2 * Math.PI);
@@ -964,13 +966,13 @@
     }
 
     function paintPhone(time) {
-      const unlock = smooth(time, 8.08, 8.53);
-      const review = smooth(time, 19.9, 20.55) * (1 - smooth(time, 31.1, 31.55));
-      const reviewFocus = smooth(time, 20.32, 21.47) * (1 - smooth(time, 30.15, 31.25));
-      const chat = smooth(time, 31.95, 32.65) * (1 - smooth(time, 54.08, 54.78));
-      const finish = smooth(time, 53.8, 54.55);
-      const chatFocus = smooth(time, 33.12, 34.44) * (1 - smooth(time, 52.95, 53.72));
-      const inputFocus = chatFocus * (1 - smooth(time, 40.3, 41.5));
+      const unlock = smooth(time, 7.08, 7.53);
+      const review = smooth(time, 16.9, 17.55) * (1 - smooth(time, 26.1, 26.55));
+      const reviewFocus = smooth(time, 17.32, 18.47) * (1 - smooth(time, 25.15, 26.25));
+      const chat = smooth(time, 26.95, 27.65) * (1 - smooth(time, 45.08, 45.78));
+      const finish = smooth(time, 44.8, 45.55);
+      const chatFocus = smooth(time, 28.12, 29.44) * (1 - smooth(time, 43.95, 44.72));
+      const inputFocus = chatFocus * (1 - smooth(time, 35.3, 36.5));
       const phoneX = -14 * reviewFocus - 17 * chatFocus - 38 * finish;
       const phoneY = -42 * reviewFocus - 100 * chatFocus - 125 * inputFocus + 10 * finish;
       const phoneScale = 1 + 0.58 * (reviewFocus + chatFocus) - 0.07 * finish;
@@ -984,18 +986,18 @@
       layers.inner.dataset.dark = String(unlock < 0.5);
       if (unlock > 0 && chat < 1) paintHomeWaves(time);
 
-      const typed = progress(time, 33.25, 39.9);
-      const draft = time < 40.32 ? questionText.slice(0, Math.floor(typed * questionText.length)) : '';
+      const typed = progress(time, 28.25, 34.9);
+      const draft = time < 35.32 ? questionText.slice(0, Math.floor(typed * questionText.length)) : '';
       layers.composer.textContent = draft || 'Сообщение';
       layers.composer.dataset.typing = String(Boolean(draft));
 
-      const sent = smooth(time, 40.3, 40.62);
-      const returned = smooth(time, 46.1, 46.65);
+      const sent = smooth(time, 35.3, 35.62);
+      const returned = smooth(time, 38.1, 38.65);
       showChatItem(layers.question, sent, 9 * (1 - sent));
       showChatItem(layers.thinking, sent * (1 - returned));
       showChatItem(layers.answer, returned, 12 * (1 - returned));
-      layers.spinner.style.transform = 'rotate(' + ((time - 40.3) * 270 % 360) + 'deg)';
-      paintOrb(time, smooth(time, 8.24, 8.51) * (1 - 0.28 * review), sent * (1 - returned));
+      layers.spinner.style.transform = 'rotate(' + ((time - 35.3) * 270 % 360) + 'deg)';
+      paintOrb(time, smooth(time, 7.24, 7.51) * (1 - 0.28 * review), sent * (1 - returned));
 
       const tap = taps.find(item => time >= item.time && time <= item.time + 0.62);
       if (tap) {
@@ -1020,8 +1022,8 @@
         previousScene = index;
       }
       timeline.value = position;
-      timeline.setAttribute('aria-valuetext', formatTime(position) + ' из 1:00');
-      readout.value = formatTime(position) + ' / 1:00';
+      timeline.setAttribute('aria-valuetext', formatTime(position) + ' из ' + durationLabel);
+      readout.value = formatTime(position) + ' / ' + durationLabel;
     }
 
     function setPosition(seconds) {
