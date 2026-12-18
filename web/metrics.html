@@ -153,9 +153,9 @@
     @keyframes shimmer { 0% { background-position: 100% 50% } 100% { background-position: 0 50% } }
     @media (prefers-reduced-motion: reduce) { .skeleton { animation: none } }
 
-    /* ── RETENTION CURVE (D1/D3/D5/D7, two ways) ── */
-    .curve { display: flex; gap: 10px; }
-    .curve-col { flex: 1; background: #FAFAFA; border: 1px solid var(--border); border-radius: 10px; padding: 12px 10px; }
+    /* ── RETENTION CURVE (D3/D5/D7, two ways) ── */
+    .curve { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .curve-col { background: #FAFAFA; border: 1px solid var(--border); border-radius: 10px; padding: 12px 10px; }
     .curve-day { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
     .curve-main { font-size: 24px; font-weight: 700; margin-top: 6px; line-height: 1; }
     .curve-alt { font-size: 12px; color: var(--muted); margin-top: 6px; }
@@ -319,11 +319,6 @@
     downloadCSV('retention-cohorts.csv', rows);
   }
 
-  // Competition targets, shown as progress rather than pass/fail — the judges want the
-  // trajectory, and «0 из 1000» on day one is information, not a failure.
-  const KPI_DAU_TARGET   = 1000;
-  const KPI_CALLS_TARGET = 10;
-
   const nf = (v, d = 0) => (+v).toLocaleString('ru', { minimumFractionDigits: d, maximumFractionDigits: d });
 
   /** Russian plural: 1 день, 2 дня, 5 дней — including the 11–14 exception. */
@@ -341,10 +336,11 @@
     return decimals > 0 ? nf(value, decimals) : nf(Math.round(value));
   }
 
-  // ─── Scoring window («Зачёт») ──────────────────────────────────────────────
-  // Days with DAU at or above the threshold count across the entire scoring period.
   const ruDate = iso => { const [y, m, dd] = iso.split('-'); return `${+dd}.${m}`; };
 
+  // ─── Scoring window («Зачёт») ──────────────────────────────────────────────
+  // The competition views are kept for reference and excluded from the public dashboard.
+  // Days with DAU at or above the threshold count across the entire scoring period.
   function renderScoring(d) {
     const sc = d.scoring;
     if (!sc) return '';   // older backend
@@ -392,107 +388,6 @@
     </div>`;
   }
 
-  // ─── KPI row ───────────────────────────────────────────────────────────────
-  function renderKpis(d) {
-    // Peak DAU over the last two weeks, not today's figure: today is already the first tile of
-    // the scoring block above, and repeating it here said nothing new. The peak is also the
-    // honest thing to show against a 1 000 goal — it is the best the product has actually
-    // reached, while today depends on what hour the page is opened.
-    const hist = (Array.isArray(d.dau_history) ? d.dau_history : []).slice(-14);
-    const peak = hist.reduce((b, p) => (b == null || p.dau > b.dau ? p : b), null);
-    const stick = d.stickiness_pct;
-    const mau   = d.mau ?? 0;
-    // Averaged over the chart window. The daily figure swings wildly while the user count is
-    // small — one active person can double it — so the KPI is judged on the period.
-    const callsAvg = d.calls_per_dau_avg;
-    const callsToday = d.calls_per_dau;
-    const calls = callsAvg ?? callsToday;
-    // Same window, counted the organisers' way: the person's own requests, nightly forecasts
-    // only when collected. Shown beside the raw figure so the page and the collector agree.
-    const scored = d.scored_calls_per_dau_avg;
-    const llm   = d.llm_calls_total ?? 0;
-    // Service traffic per DAU — the app talking to its own backend (usagestats upload, reading
-    // the prepared forecast, saving a check-in). These are NOT tool/function calls in the
-    // competition's sense: the product has no function calling, so tool_requests in the
-    // organisers' collector is 0. Informational load figure, no KPI gate.
-    const toolAvg = d.tool_calls_per_dau_avg;
-    const toolToday = d.tool_calls_per_dau;
-    const tool = toolAvg ?? toolToday;
-
-    const cards = [
-      {
-        label: 'Пиковый DAU за 14 дней',
-        value: peak == null ? '—' : nf(peak.dau),
-        target: peak == null
-          ? `цель ≥ ${nf(KPI_DAU_TARGET)}`
-          : `цель ≥ ${nf(KPI_DAU_TARGET)} · максимум ${ruDate(peak.date)}` +
-            (hist.length < 14 ? ` (данных ${hist.length} ${plural(hist.length, 'день', 'дня', 'дней')})` : ''),
-        pct: peak == null ? 0 : Math.min(100, peak.dau / KPI_DAU_TARGET * 100),
-        ok: peak != null && peak.dau >= KPI_DAU_TARGET,
-        color: '#6B5CE7',
-      },
-      {
-        label: 'Stickiness (DAU/MAU)',
-        value: stick == null ? '—' : nf(stick, 0) + '%',
-        target: mau ? `MAU ${nf(mau)} · 20% норма, 50%+ сильно` : 'DAU / MAU за 30 дней',
-        pct: stick == null ? 0 : Math.min(100, stick),
-        ok: stick != null && stick >= 25,
-        color: '#F59E0B',
-      },
-      {
-        label: 'LLM-вызовов / DAU',
-        value: calls == null ? '—' : nf(calls, 1),
-        // Only claim a period average when one actually arrived: an older backend sends
-        // today's figure alone, and labelling that as the average would be a lie. The scored
-        // figure is only mentioned when the backend sends it — older ones do not.
-        target: (callsAvg == null
-          ? `все вызовы · за сегодня`
-          : `все вызовы · в среднем за период` +
-            (callsToday == null ? '' : ` (сегодня ${nf(callsToday, 1)})`))
-          + (scored == null ? '' : ` · зачётных событий на DAU: ${nf(scored, 2)}`),
-        pct: calls == null ? 0 : Math.min(100, calls / KPI_CALLS_TARGET * 100),
-        ok: calls != null && calls >= KPI_CALLS_TARGET,
-        color: '#10B981',
-      },
-      {
-        label: 'Сервисных запросов / DAU',
-        value: tool == null ? '—' : nf(tool, 1),
-        target: (toolAvg == null
-          ? 'приложение ↔ свой бэкенд · за сегодня'
-          : 'приложение ↔ свой бэкенд · в среднем за период' +
-            (toolToday == null ? '' : ` (сегодня ${nf(toolToday, 1)})`))
-          + ' · tool-вызовов по методике нет',
-        pct: 100,
-        ok: true,
-        color: '#6B5CE7',
-      },
-      {
-        label: 'LLM calls total',
-        value: nf(llm),
-        target: 'учитывается каждый вызов (anti-fraud)',
-        pct: 100,
-        ok: true,
-        color: '#10B981',
-      },
-    ];
-
-    const html = cards.map(k => `
-      <div class="kpi-card ${k.ok ? 'ok-card' : 'warn-card'}">
-        <div class="kpi-header">
-          <span class="kpi-label">${k.label}</span>
-          <span class="kpi-status ${k.ok ? 'status-ok' : 'status-warn'}">${k.ok ? '✓ OK' : '↗ В пути'}</span>
-        </div>
-        <div class="kpi-value">${k.value}</div>
-        <div class="kpi-target">${k.target}</div>
-        <div class="progress-bar"><div class="progress-fill" style="width:${k.pct.toFixed(1)}%;background:${k.color}"></div></div>
-      </div>`).join('');
-
-    return `<div class="section">
-      <div class="section-title">Прогресс к KPI конкурса</div>
-      <div class="kpi-row">${html}</div>
-    </div>`;
-  }
-
   // ─── Stat tiles ────────────────────────────────────────────────────────────
   // Mean check-in rate over finished days. Today's bar is still live, so it is left out unless
   // it is all there is.
@@ -503,9 +398,11 @@
     return src.length ? src.reduce((a, p) => a + p.pct, 0) / src.length : null;
   }
 
-  function renderStats(d) {
+  function renderStats(d, dauHistory) {
     const dauDelta = (d.dau_7d_avg > 0 && d.dau_today != null)
       ? Math.round((d.dau_today - d.dau_7d_avg) / d.dau_7d_avg * 100) : null;
+    const peakDAU = dauHistory.slice(-14).reduce((peak, point) =>
+      (peak == null || point.dau > peak.dau ? point : peak), null);
 
     const ciHist = Array.isArray(d.checkin_history) ? d.checkin_history : [];
     const ciAvg = checkinAvg(ciHist);
@@ -514,9 +411,20 @@
     const tiles = [
       { label: 'Всего пользователей', value: fmt(d.users_total), unit: 'зарегистрировано',
         delta: d.new_users_today > 0 ? `+${d.new_users_today} сегодня` : '', up: true },
+      { label: 'DAU сегодня', value: fmt(d.dau_today), unit: 'активных пользователей' },
       { label: 'DAU 7д avg', value: fmt(d.dau_7d_avg, 1), unit: 'активных',
         // The tile shows the average, so the delta has to name what is being compared to it.
         delta: dauDelta == null ? '' : `сегодня ${dauDelta >= 0 ? '+' : '−'}${Math.abs(dauDelta)}%`, up: dauDelta >= 0 },
+      { label: 'Пиковый DAU за 14 дней', value: fmt(peakDAU?.dau), unit: peakDAU ? `максимум ${ruDate(peakDAU.date)}` : '' },
+      { label: 'Stickiness (DAU/MAU)', value: d.stickiness_pct == null ? '—' : `${fmt(d.stickiness_pct)}%`,
+        unit: d.mau == null ? 'средний DAU за 7 дней / MAU' : `MAU за 30 дней · ${fmt(d.mau)}` },
+      { label: 'LLM calls total', value: fmt(d.llm_calls_total), unit: 'вызовов за всё время' },
+      { label: 'LLM-вызовов / DAU', value: fmt(d.calls_per_dau_avg ?? d.calls_per_dau, 1),
+        unit: d.calls_per_dau_avg == null ? 'за сегодня' : 'в среднем за период графика' },
+      { label: 'Сервисных запросов / DAU', value: fmt(d.tool_calls_per_dau_avg ?? d.tool_calls_per_dau, 1),
+        unit: d.tool_calls_per_dau_avg == null ? 'за сегодня' : 'в среднем за период графика',
+        delta: d.tool_calls_per_dau_avg == null || d.tool_calls_per_dau == null ? '' : `сегодня ${fmt(d.tool_calls_per_dau, 1)}`,
+        flat: true },
       // Both tiles read the same curve the block below draws, so the page states one number
       // per day instead of three. The old pair asked a looser question over a six-day
       // sign-up window; with a handful of recent sign-ups that window held five people and
@@ -598,7 +506,8 @@
   }
 
   function renderRetentionCurve(d) {
-    const curve = Array.isArray(d.retention_curve) ? d.retention_curve : [];
+    const curve = (Array.isArray(d.retention_curve) ? d.retention_curve : [])
+      .filter(p => [3, 5, 7].includes(p.day));
     if (!curve.length) return '';
 
     const cols = curve.map(p => {
@@ -838,17 +747,13 @@
     const cls = usedPct >= 80 ? 'danger' : usedPct >= 50 ? 'warn' : '';
     const remain = Math.max(0, maxBud - spend - dev);
 
-    // What the current per-user cost would mean at the competition's DAU target.
     const perDAU = d.llm_cost_rub_per_dau;
-    const atTarget = perDAU != null ? nf(perDAU * KPI_DAU_TARGET * 30, 0) + ' ₽' : '—';
 
     const tiles = [
-      { label: 'LLM calls total', value: fmt(d.llm_calls_total), unit: 'вызовов' },
-      { label: 'Сегодня',         value: fmt(d.llm_calls_today), unit: 'вызовов' },
+      { label: 'LLM-вызовы сегодня', value: fmt(d.llm_calls_today), unit: 'вызовов' },
       { label: 'Потрачено продуктом', value: nf(spend, 2) + ' ₽', unit: `из ${nf(maxBud)} ₽` },
       { label: 'Остаток',         value: nf(remain, 0) + ' ₽',   unit: 'бюджета' },
       { label: 'Cost / DAU',      value: perDAU == null ? '—' : nf(perDAU, 3) + ' ₽', unit: 'на активного' },
-      { label: `При ${nf(KPI_DAU_TARGET)} DAU`, value: atTarget, unit: 'в месяц по текущей цене' },
     ];
 
     const grid = tiles.map(s => `
@@ -871,7 +776,7 @@
         </div>
         ${dev > 0 ? `<div class="budget-sub" style="margin-top:8px">
           Серым — ${nf(dev, 0)} ₽ на агентную разработку: тот же ключ, но не продукт.
-          В стоимость обращений и в прогноз на ${nf(KPI_DAU_TARGET)} DAU не входит.
+          В стоимость обращений не входит.
         </div>` : ''}
       </div>
       <div class="stat-grid">${grid}</div>
@@ -912,9 +817,7 @@
     lastCohorts = cohorts;
 
     document.getElementById('content').innerHTML =
-      renderScoring(d) +
-      renderKpis(d) +
-      renderStats(d) +
+      renderStats(d, dauHistory) +
       renderDau(dauHistory, d.dau_7d_avg) +
       renderFunnel(d) +
       renderRetentionCurve(d) +
