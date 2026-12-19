@@ -7,6 +7,7 @@
 | [plan/](plan/) | **начинать отсюда**: [TASKS](plan/TASKS.md) (единый ранжированный список), [FINDINGS](plan/FINDINGS.md) (находки), [DESIGN_PLAN](plan/DESIGN_PLAN.md), [DESIGNER_BRIEF](plan/DESIGNER_BRIEF.md) (бриф для дизайнера), [EXTERNAL_PLAN](plan/EXTERNAL_PLAN.md), [FIXES_BUCKET](plan/FIXES_BUCKET.md) | планы, списки задач, сводки находок |
 | [research/llm-quality/](research/llm-quality/) | качество текстов LLM: аудит, температура, повторы, красная команда, сравнение моделей, follow-up, пограничные случаи, сигналы | исследования качества и промтов |
 | [research/user-behavior/](research/user-behavior/) | время использования, тяжёлые пользователи, длинная история | исследования поведения по данным |
+| [Сигналы по движению, пульсу и сну](research/user-behavior/HEALTH_SIGNALS_2026-12-16.md) · [Health Connect × HealthKit](research/user-behavior/HEALTHKIT_OVERLAP_2026-12-16.md) | личные нормы, сигналы без экрана, роль приложений и самооценок | гипотезы и проверка доступности данных по платформам |
 | [research/compliance/](research/compliance/) | антифрод, честность метрик | всё про требования организаторов к данным |
 | [research/design/](research/design/) | UX-потоки, главный экран, иконка, холодный старт | дизайн-исследования |
 | [research/home, icon, ux](research/) | сырые артефакты (картинки, ответы моделей) | прикладывать к дизайн-исследованиям |
