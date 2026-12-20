@@ -1,6 +1,7 @@
 package ru.keegoo.companion.data.repository
 
 import android.util.Log
+import retrofit2.HttpException
 import ru.keegoo.companion.data.api.ChatRequest
 import ru.keegoo.companion.data.api.ChatResponse
 import ru.keegoo.companion.data.api.CompanionApi
@@ -8,6 +9,8 @@ import ru.keegoo.companion.data.api.model.AppUsageDto
 import ru.keegoo.companion.data.api.model.CheckInRequest
 import ru.keegoo.companion.data.api.model.EventRequest
 import ru.keegoo.companion.data.api.model.MorningMessageResponse
+import ru.keegoo.companion.data.api.model.ReminderSnapshot
+import ru.keegoo.companion.data.api.model.ContextAnswerRequest
 import ru.keegoo.companion.data.api.model.FollowupRequest
 import ru.keegoo.companion.data.api.model.FollowupResponse
 import ru.keegoo.companion.BuildConfig
@@ -28,6 +31,7 @@ import ru.keegoo.companion.data.api.model.ReviewResponse
 import ru.keegoo.companion.domain.model.DailySnapshot
 import ru.keegoo.companion.domain.model.DayFeel
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -39,7 +43,11 @@ private val TIME_FMT = DateTimeFormatter.ofPattern("HH:mm")
 class CompanionRepository @Inject constructor(
     private val api: CompanionApi,
 ) {
-    suspend fun postDailySnapshot(snapshot: DailySnapshot): Result<Unit> = runCatching {
+    suspend fun postDailySnapshot(
+        snapshot: DailySnapshot,
+        captured: ZonedDateTime? = null,
+        questionPush: Boolean = false,
+    ): Result<Unit> = runCatching {
         api.postPassiveData(
             PassiveDataRequest(
                 date           = snapshot.date.format(DATE_FMT),
@@ -56,7 +64,10 @@ class CompanionRepository @Inject constructor(
                 hourly_unlocks = snapshot.usage?.unlocksByHour?.takeIf { it.size == 24 },
                 hourly_screen  = snapshot.usage?.screenMinutesByHour?.takeIf { it.size == 24 },
                 hourly_steps   = snapshot.stepsByHour.takeIf { it.size == 24 },
-                timezone       = ZoneId.systemDefault().id,
+                timezone       = captured?.zone?.id ?: ZoneId.systemDefault().id,
+                capturedAt     = captured?.toInstant()?.toString(),
+                contextQuestion = captured != null,
+                questionPush   = questionPush,
             )
         )
         Log.d("CompanionRepo", "daily snapshot posted: ${snapshot.date}")
@@ -66,12 +77,14 @@ class CompanionRepository @Inject constructor(
         date: java.time.LocalDate,
         feel: DayFeel,
         tags: List<String> = emptyList(),
+        note: String? = null,
     ): Result<Unit> = runCatching {
         api.postCheckIn(
             CheckInRequest(
                 date     = date.format(DATE_FMT),
                 day_feel = feel.name.lowercase(),
                 tags     = tags,
+                note_text = note,
             )
         )
     }
@@ -92,6 +105,10 @@ class CompanionRepository @Inject constructor(
     suspend fun registerPushToken(token: String): Result<Unit> = runCatching { api.putPushToken(PushTokenRequest(token)) }
 
     suspend fun getHistory(): Result<HistoryResponse> = runCatching { api.getHistory() }
+
+    suspend fun getStories() = runCatching { api.getStories(BuildConfig.VERSION_NAME).stories }
+
+    suspend fun getStory(id: String) = runCatching { api.getStory(id, BuildConfig.VERSION_NAME) }
 
     suspend fun dayReview(date: java.time.LocalDate?): Result<ReviewResponse> = runCatching {
         api.postDayReview(DayReviewRequest(date?.format(DATE_FMT)))
@@ -126,9 +143,26 @@ class CompanionRepository @Inject constructor(
         api.postFeedback(FeedbackRequest(kind, date, if (hit) "hit" else "miss"))
     }
 
-    suspend fun getMorning(): Result<MorningMessageResponse> = runCatching {
-        api.getMorning()
+    suspend fun getMorning(snapshot: ReminderSnapshot? = null, background: Boolean = false): Result<MorningMessageResponse> = runCatching {
+        if (snapshot == null) return@runCatching api.getMorning()
+        try {
+            api.postMorningReminder(snapshot, background)
+        } catch (e: HttpException) {
+            if (e.code() != 405) throw e
+            api.getMorning()
+        }
     }
+
+    suspend fun eveningReminder(snapshot: ReminderSnapshot) = runCatching {
+        api.postEveningReminder(snapshot)
+    }
+
+    suspend fun activeContextQuestion() = runCatching { api.activeContextQuestion().question }
+
+    suspend fun contextQuestion(id: String) = api.contextQuestion(id).question
+
+    suspend fun answerContextQuestion(id: String, requestId: String, text: String) =
+        api.answerContextQuestion(id, ContextAnswerRequest(requestId, text)).accepted
 
     suspend fun postEvent(type: String): Result<Unit> = runCatching {
         api.postEvent(EventRequest(type))

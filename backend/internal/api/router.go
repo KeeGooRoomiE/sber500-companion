@@ -30,6 +30,7 @@ func Mount(r chi.Router, d Deps) {
 		daily:     repo.NewDailyRepo(d.DB),
 		checkin:   repo.NewCheckInRepo(d.DB),
 		morning:   repo.NewMorningRepo(d.DB),
+		questions: repo.NewContextQuestionRepo(d.DB),
 		activity:  repo.NewActivityRepo(d.DB),
 		feedback:  repo.NewFeedbackRepo(d.DB),
 		generator: d.Generator,
@@ -82,11 +83,18 @@ func Mount(r chi.Router, d Deps) {
 			r.Post("/data/passive", h.PassiveData)
 			r.Post("/checkin", h.Checkin)
 			r.Get("/morning", h.MorningMessage)
+			r.Post("/morning", h.MorningReminder)
+			r.Post("/reminder/evening", h.EveningReminder)
+			r.Get("/context-question", h.ActiveContextQuestion)
+			r.Get("/context-question/{id}", h.ContextQuestion)
+			r.Post("/context-question/{id}/answer", h.AnswerContextQuestion)
 			r.Post("/ping", h.Ping)
 			r.Put("/push-token", h.PutPushToken)
 			r.Put("/profile", h.PutProfile)
 			r.Get("/profile", h.GetProfile)
 			r.Get("/history", h.History)
+			r.Get("/stories", h.ListStories)
+			r.Get("/stories/{id}", h.GetStory)
 			r.Post("/review/day", h.DayReview)
 			r.Post("/review/week", h.WeekReview)
 			r.Post("/followup", h.Followup)

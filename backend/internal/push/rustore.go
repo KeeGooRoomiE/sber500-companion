@@ -26,8 +26,10 @@ var ErrInvalidToken = errors.New("push: device token rejected")
 
 // Message is what the person sees.
 type Message struct {
-	Title string
-	Body  string
+	Title      string
+	Body       string
+	QuestionID string
+	TTL        time.Duration
 }
 
 type Client struct {
@@ -51,12 +53,22 @@ func NewFromEnv() *Client {
 // Send delivers one notification to one device. Success only means the provider accepted it:
 // delivery can lag by minutes on a phone with a bad connection.
 func (c *Client) Send(ctx context.Context, deviceToken string, m Message) error {
-	payload, err := json.Marshal(map[string]any{
-		"message": map[string]any{
-			"token":        deviceToken,
-			"notification": map[string]string{"title": m.Title, "body": m.Body},
-		},
-	})
+	message := map[string]any{
+		"token":        deviceToken,
+		"notification": map[string]string{"title": m.Title, "body": m.Body},
+	}
+	if m.QuestionID != "" {
+		message["data"] = map[string]string{"question_id": m.QuestionID}
+		android := map[string]any{"notification": map[string]any{
+			"title": m.Title, "body": m.Body,
+			"click_action": "companion://context-question/" + m.QuestionID, "click_action_type": 1,
+		}}
+		if m.TTL > 0 {
+			android["ttl"] = fmt.Sprintf("%ds", max(1, int(m.TTL/time.Second)))
+		}
+		message["android"] = android
+	}
+	payload, err := json.Marshal(map[string]any{"message": message})
 	if err != nil {
 		return err
 	}

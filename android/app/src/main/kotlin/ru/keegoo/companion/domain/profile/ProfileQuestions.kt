@@ -37,6 +37,8 @@ object ProfileIds {
     const val WEARABLE = "wearable"
     const val MORNING_TIME = "morning_time"
     const val EVENING_TIME = "evening_time"
+    const val MORNING_REMINDER_MODE = "morning_reminder_mode"
+    const val EVENING_REMINDER_MODE = "evening_reminder_mode"
     const val TONE = "tone"
     const val DEPTH = "depth"
     const val GOAL = "goal"
@@ -60,7 +62,7 @@ const val GenQuestionTextPrefix = "genq_"
 fun genQuestionId(text: String): String = GenQuestionPrefix + text.hashCode().toUInt().toString(36)
 
 /** Stays on the phone; everything else is sent to the server as forecast context. */
-val LocalOnlyProfileIds = setOf(ProfileIds.NAME)
+val LocalOnlyProfileIds = setOf(ProfileIds.NAME, ProfileIds.MORNING_REMINDER_MODE, ProfileIds.EVENING_REMINDER_MODE)
 
 /**
  * The local answer map, shaped the way the server expects it.
@@ -116,13 +118,9 @@ val ProfileQuestions = listOf(
     ),
     ProfileQuestion(
         ProfileIds.MORNING_TIME, "Когда присылать утренний прогноз?",
-        "«Когда возьму телефон» — сразу после первой разблокировки утром",
-        listOf(MorningOnWake, "7:00", "7:40", "8:30", "9:30"),
-        timePick = true, defaultTime = DefaultMorningTime,
     ),
     ProfileQuestion(
-        ProfileIds.EVENING_TIME, "Когда спрашивать, как прошёл день?", null, listOf("19:30", "20:30", "21:30", "22:30"),
-        timePick = true, defaultTime = DefaultEveningTime,
+        ProfileIds.EVENING_TIME, "Когда спрашивать, как прошёл день?",
     ),
     ProfileQuestion(
         ProfileIds.DEPTH, "Сколько показывать?",

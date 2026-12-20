@@ -28,6 +28,9 @@ func chatWords(text string) string {
 }
 
 func isChatObservation(part string) bool {
+	if preparedChatFocus(part) != "" {
+		return true
+	}
 	words := " " + part + " "
 	personal := chatPersonal.MatchString(words)
 	if chatShortObservation.MatchString(part) || personal && chatPersonalState.MatchString(words) {

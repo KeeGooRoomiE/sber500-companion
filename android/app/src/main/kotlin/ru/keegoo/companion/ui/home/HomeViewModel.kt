@@ -2,8 +2,6 @@ package ru.keegoo.companion.ui.home
 
 import ru.keegoo.companion.data.prefs.checkInCount
 import ru.keegoo.companion.data.prefs.checkInDay
-import ru.keegoo.companion.data.prefs.MaxGenQuestionSlotsPerDay
-import ru.keegoo.companion.data.prefs.genQuestionSlotToday
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -21,6 +19,8 @@ import ru.keegoo.companion.data.local.SleepSource
 import ru.keegoo.companion.data.prefs.claimDailyEvent
 import ru.keegoo.companion.data.prefs.claimFirstForecast
 import ru.keegoo.companion.data.prefs.markMorningDelivered
+import ru.keegoo.companion.data.prefs.isMorningDeliveredToday
+import ru.keegoo.companion.data.api.model.ReminderSnapshot
 import ru.keegoo.companion.data.prefs.profileAnswersNow
 import ru.keegoo.companion.data.prefs.saveProfileAnswer
 import ru.keegoo.companion.data.local.TodayData
@@ -50,7 +50,6 @@ import ru.keegoo.companion.domain.profile.ProfileIds
 import ru.keegoo.companion.domain.profile.LocalOnlyProfileIds
 import ru.keegoo.companion.domain.profile.composeProfileForServer
 import ru.keegoo.companion.domain.profile.ProfileQuestions
-import ru.keegoo.companion.domain.profile.genQuestionId
 import kotlinx.coroutines.flow.onEach
 import java.time.LocalDate
 import java.time.LocalTime
@@ -60,11 +59,9 @@ enum class StatKind { Screen, Sleep, Unlocks }
 
 /** Insight kinds, as the server names them. */
 object Insights {
-    const val MIDDAY = "midday"
     const val STAT = "stat"
     const val RETRO = "retro"
     const val TAG = "tag"
-    const val QUESTION = "question"
     const val PROFILE = "profile"
     const val PROFILE_CLARIFY = "profile_clarify"
     const val ORBTAP = "orbtap"
@@ -106,6 +103,7 @@ data class HomeUiState(
     val details: Map<StatKind, StatDetail> = emptyMap(),
     val checkedIn: DayFeel? = null,
     val tags: Set<String> = emptySet(),
+    val checkInNote: String? = null,
     val name: String? = null,
     val unansweredQuestions: Int = 0,
     /** How much to show. Drives which blocks Home renders and whether a daily review is sent. */
@@ -131,7 +129,7 @@ data class HomeUiState(
      * moment the question is answered (anywhere — Home or the orb), not just once the call
      * that fetched it succeeds.
      */
-    val dailyQuestion: String? = null,
+    val contextQuestionId: String? = null,
     /** Day marks counted on this phone; with [history] decides the «День 0» lines. */
     val checkIns: Int = 0,
     /** No source writes sleep and steps (no watch, band or health app). */
@@ -184,10 +182,12 @@ data class ReviewUi(
 data class FollowupAnswerUi(val questionId: String, val label: String, val text: String)
 
 /** The window «как идёт день» makes sense in: after lunch, before the evening check-in. */
-private const val MIDDAY_FROM = 12
-private const val MIDDAY_UNTIL = 18
 
-val CheckInTags = listOf("Работа", "Люди", "Спорт", "Сон", "Дорога", "Телефон")
+internal val CheckInPrimaryTags = listOf("Семья", "Работа", "Учёба", "Сон", "Движение", "Общение")
+internal val CheckInExtraTags = listOf("Дорога", "Отдых", "Телефон", "Прокрастинация", "Самочувствие", "Быт")
+val CheckInTags = CheckInPrimaryTags + CheckInExtraTags + listOf("Люди", "Спорт")
+internal const val MAX_CHECK_IN_TAGS = 6
+internal const val MAX_CHECK_IN_NOTE_LENGTH = 500
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
@@ -202,8 +202,8 @@ class HomeViewModel @Inject constructor(
 
     private var checkInJob: Job? = null
     private var refreshJob: Job? = null
+    private var reminderUsageAccess = context.hasUsageAccess()
     /** Raw text of today's slot-1 question, independent of whether it is still unanswered. */
-    private var dailyQuestionText: String? = null
 
     init {
         refresh()
@@ -212,7 +212,9 @@ class HomeViewModel @Inject constructor(
         }
         viewModelScope.launch {
             context.todayCheckIn().collect { saved ->
-                _state.update { it.copy(checkedIn = saved?.feel, tags = saved?.tags.orEmpty()) }
+                _state.update {
+                    it.copy(checkedIn = saved?.feel, tags = saved?.tags.orEmpty(), checkInNote = saved?.note)
+                }
             }
         }
         viewModelScope.launch {
@@ -225,45 +227,41 @@ class HomeViewModel @Inject constructor(
                         name = answers[ProfileIds.NAME]?.takeIf(String::isNotBlank),
                         unansweredQuestions = ProfileQuestions.count { q -> q.id !in answers },
                         depth = Depth.from(answers[ProfileIds.DEPTH]),
-                        // Re-checked on every profile change: answering it in the orb clears
-                        // the banner here without a second call.
-                        dailyQuestion = dailyQuestionText?.takeIf { q -> genQuestionId(q) !in answers },
                     )
                 }
             }
         }
     }
 
-    /**
-     * Idea 1: one extra, visible, opt-in-looking call a day — a banner above the forecast that
-     * opens the generated question in chat. The next slot becomes available after an answer.
-     */
-    private suspend fun loadDailyQuestion() {
-        val slot = context.genQuestionSlotToday()
-        if (slot > MaxGenQuestionSlotsPerDay) return
-        val question = repository.insight(Insights.QUESTION, slot.toString()).getOrNull() ?: return
-        val text = question.text.trim()
-        if (text.isNullOrEmpty()) return
-        dailyQuestionText = text
-        val answers = context.profileAnswersNow()
-        _state.update {
-            it.copy(
-                dailyQuestion = text.takeIf { q -> genQuestionId(q) !in answers },
-            )
+    private suspend fun loadContextQuestion(canCollect: Boolean) {
+        var question = repository.activeContextQuestion().getOrElse { return }
+        if (question == null && canCollect && LocalTime.now().hour in 13 until 20 &&
+            context.claimDailyEvent("context_question_collection")
+        ) {
+            DailyCollectWorker.runNowAndWait(context, pastDays = 1, timeoutMs = 10_000)
+            question = repository.activeContextQuestion().getOrNull()
         }
+        _state.update { it.copy(contextQuestionId = question?.id) }
     }
 
     /** Re-read today's data — on start and every time Home comes back to the foreground. */
     fun refresh() {
         viewModelScope.launch { repository.ping() }
         ru.keegoo.companion.push.PushTokenSync.sync(context)
-        viewModelScope.launch { ru.keegoo.companion.data.prefs.ReminderConfig.sync(context, repository) }
+        viewModelScope.launch {
+            ru.keegoo.companion.data.prefs.ReminderConfig.sync(context, repository)
+            val hasAccess = context.hasUsageAccess()
+            if (hasAccess != reminderUsageAccess) {
+                reminderUsageAccess = hasAccess
+                ru.keegoo.companion.notifications.NotificationScheduler.ensureScheduled(context)
+            } else {
+                ru.keegoo.companion.notifications.NotificationScheduler.enqueueHabitRefresh(context)
+            }
+        }
         if (refreshJob?.isActive == true) return
         refreshJob = viewModelScope.launch {
             val data = runCatching { today.load() }.getOrNull()
             _state.update { s -> if (data == null) s.copy(isLoading = false) else s.withData(data) }
-            viewModelScope.launch { loadMiddayIfDue() }
-            viewModelScope.launch { loadDailyQuestion() }
             // End of the onboarding funnel: the app has delivered what it promised. Reported on
             // whichever text got there first — the local one usually wins by several seconds.
             if (_state.value.forecast != null && context.claimFirstForecast()) {
@@ -273,14 +271,21 @@ class HomeViewModel @Inject constructor(
             viewModelScope.launch {
                 // Usage access granted later than onboarding (e.g. from the card's button):
                 // send the week of history once before asking for the forecast.
-                if (context.hasUsageAccess() && !context.isBackfilled()) {
+                val needsBackfill = context.hasUsageAccess() && !context.isBackfilled()
+                if (needsBackfill) {
                     DailyCollectWorker.runNowAndWait(context, pastDays = 7, timeoutMs = 15_000)
                 }
+                viewModelScope.launch { loadContextQuestion(!needsBackfill && data?.hasUsageAccess == true) }
                 repository.getHistory().onSuccess { h -> _state.update { it.copy(history = h.items) } }
                 // Reinstalled on a phone the server knows: bring back «Расскажи о себе»
                 if (credentials.restorePending) restoreProfile()
                 _state.update { it.copy(refining = true) }
-                repository.getMorning()
+                val captured = data?.usageCapturedAt
+                val firstUnlock = data?.firstUnlock
+                val snapshot = if (captured != null && captured.hour < 12 && firstUnlock != null &&
+                    !context.isMorningDeliveredToday()
+                ) ReminderSnapshot(captured, firstUnlock) else null
+                repository.getMorning(snapshot)
                     .onSuccess { resp ->
                         // Seen in the app — the «first unlock» notification isn't needed today
                         if (resp.message.isNotBlank()) {
@@ -327,27 +332,12 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    /**
-     * «Как идёт день» — only in the afternoon, and only once there is something of today to
-     * compare. In the morning the forecast has just been read and there is nothing new to say;
-     * in the evening the check-in and the day review take over.
-     */
-    private suspend fun loadMiddayIfDue() {
-        val hour = LocalTime.now().hour
-        if (hour !in MIDDAY_FROM until MIDDAY_UNTIL) return
-        if (_state.value.screenMin == null) return
-        if (_state.value.insights.containsKey(insightKey(Insights.MIDDAY))) return
-        // Today's row on the server is whatever the morning alarm uploaded, so without this the
-        // «как идёт день» line would describe the morning. Send today first, then ask.
-        DailyCollectWorker.runNowAndWait(context, pastDays = 1, timeoutMs = 12_000)
-        loadInsight(Insights.MIDDAY)
-    }
-
     private suspend fun restoreProfile() {
         val remote = repository.getProfile().getOrNull() ?: return
         val local = context.profileAnswersNow()
         remote.filterKeys { it !in local && it !in LocalOnlyProfileIds }
             .forEach { (id, answer) -> context.saveProfileAnswer(id, answer) }
+        ru.keegoo.companion.notifications.NotificationScheduler.ensureScheduled(context)
         credentials.restoreDone()
     }
 
@@ -376,6 +366,7 @@ class HomeViewModel @Inject constructor(
         }
         Events.dayReviewOpen()
         runReview(ReviewUi(ReviewKind.Day, title)) {
+            if (date == checkInDay()) checkInJob?.join()
             // Today's review is built from today's data: without a fresh snapshot the server answers
             // from the morning upload or 404s (PR-09). Past days are already there.
             if (date == today) {
@@ -561,8 +552,17 @@ class HomeViewModel @Inject constructor(
     }
 
     fun onToggleTag(tag: String) {
-        _state.update { s -> s.copy(tags = if (tag in s.tags) s.tags - tag else s.tags + tag) }
+        val tags = _state.value.tags
+        if (tag !in tags && tags.size >= MAX_CHECK_IN_TAGS) return
+        _state.update { it.copy(tags = if (tag in tags) tags - tag else tags + tag) }
         save(debounceMs = 800)
+    }
+
+    fun onSaveCheckInNote(note: String) {
+        val updated = note.trim().take(MAX_CHECK_IN_NOTE_LENGTH).takeIf(String::isNotEmpty)
+        if (updated == _state.value.checkInNote) return
+        _state.update { it.copy(checkInNote = updated) }
+        save(debounceMs = 0)
     }
 
     fun resetCheckIn() {
@@ -575,9 +575,10 @@ class HomeViewModel @Inject constructor(
         checkInJob?.cancel()
         checkInJob = viewModelScope.launch {
             if (debounceMs > 0) delay(debounceMs)
-            val tags = _state.value.tags
-            context.saveCheckIn(feel, tags)
-            repository.postCheckIn(checkInDay(), feel, CheckInTags.filter { it in tags })
+            val state = _state.value
+            val tags = CheckInTags.filter { it in state.tags }.take(MAX_CHECK_IN_TAGS)
+            context.saveCheckIn(feel, tags.toSet(), state.checkInNote)
+            repository.postCheckIn(checkInDay(), feel, tags.sorted(), state.checkInNote)
             if (context.claimDailyEvent("checkin_done")) Events.checkInDone("app")
             // «Что у тебя за такие дни» — about the first tag of the check-in. The server needs a
             // couple of days with the tag and a couple without, so early on this stays silent.

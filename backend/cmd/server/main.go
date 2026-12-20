@@ -96,6 +96,7 @@ func main() {
 	if campaigns := push.NewCampaigns(pushSender, repo.NewUserRepo(db), api.PushCampaignSettings); campaigns != nil {
 		campaigns.Start(ctx)
 	}
+	push.StartContextQuestions(ctx, pushSender, repo.NewContextQuestionRepo(db))
 
 	port := os.Getenv("PORT")
 	if port == "" {

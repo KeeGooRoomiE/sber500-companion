@@ -95,9 +95,14 @@ import ru.keegoo.companion.data.prefs.saveProfileAnswer
 import ru.keegoo.companion.domain.profile.ProfileIds
 import ru.keegoo.companion.domain.profile.ProfileQuestion
 import ru.keegoo.companion.domain.profile.ProfileQuestions
+import ru.keegoo.companion.domain.profile.ReminderMode
+import ru.keegoo.companion.domain.profile.ReminderPeriod
+import ru.keegoo.companion.domain.profile.ReminderPreference
 import ru.keegoo.companion.domain.profile.parseTime
+import ru.keegoo.companion.domain.profile.preference
 import ru.keegoo.companion.notifications.NotificationScheduler
-import ru.keegoo.companion.notifications.ReminderKind
+import ru.keegoo.companion.data.prefs.ReminderConfig
+import ru.keegoo.companion.data.prefs.saveReminderPreference
 import ru.keegoo.companion.ui.home.ThinkingLines
 import ru.keegoo.companion.ui.ScreenBackButton
 import ru.keegoo.companion.ui.motion.CompanionOrb
@@ -200,10 +205,6 @@ fun ProfileScreen(
     fun answer(q: ProfileQuestion, value: String) {
         scope.launch {
             context.saveProfileAnswer(q.id, value)
-            when (q.id) {
-                ProfileIds.MORNING_TIME -> NotificationScheduler.applyMorning(context, value)
-                ProfileIds.EVENING_TIME -> parseTime(value)?.let { NotificationScheduler.reschedule(context, ReminderKind.Evening, it) }
-            }
             if (q.oneTime && !showPast) {
                 delay(FOLD_AWAY_MS)
                 foldedNow += q.id
@@ -344,6 +345,10 @@ fun ProfileScreen(
         item(key = "permissions") { MissingPermissions() }
         items(questions, key = { it.id }) { q ->
             val i = questions.indexOf(q)
+            val period = ReminderPeriod.entries.firstOrNull { it.timeKey == q.id }
+            val reminder = period?.let {
+                it.preference(answers, if (it == ReminderPeriod.Evening) ReminderConfig.eveningDefault(context) else it.defaultTime)
+            }
             val rise = with(animatedScope) {
                 Modifier.animateEnterExit(
                     enter = fadeIn(tween(300, delayMillis = 150 + i * 40)) +
@@ -363,6 +368,14 @@ fun ProfileScreen(
                         expanded = expanded == q.id,
                         onToggle = { expanded = if (expanded == q.id) null else q.id },
                         onAnswer = { answer(q, it) },
+                        reminder = reminder,
+                        reminderTimes = reminderPresets[period].orEmpty(),
+                        onReminderChange = { value ->
+                            if (period != null) scope.launch {
+                                context.saveReminderPreference(period, value)
+                                NotificationScheduler.ensureScheduled(context)
+                            }
+                        },
                     )
                     if (q.id == summaryAfterId) {
                         ProfileSummaryCard(
@@ -641,17 +654,21 @@ private fun QuestionCard(
     expanded: Boolean,
     onToggle: () -> Unit,
     onAnswer: (String) -> Unit,
+    reminder: ReminderPreference? = null,
+    reminderTimes: List<LocalTime> = emptyList(),
+    onReminderChange: (ReminderPreference) -> Unit = {},
 ) {
     val view = LocalView.current
     var pickTime by rememberSaveable(question.id) { mutableStateOf(false) }
     if (pickTime) {
         TimePickDialog(
             title = question.title,
-            initial = parseTime(answer) ?: question.defaultTime ?: LocalTime.of(8, 0),
+            initial = reminder?.anchor ?: parseTime(answer) ?: question.defaultTime ?: LocalTime.of(8, 0),
             onDismiss = { pickTime = false },
             onConfirm = { t ->
                 pickTime = false
-                onAnswer("%02d:%02d".format(t.hour, t.minute))
+                if (reminder != null) onReminderChange(ReminderPreference(ReminderMode.Exact, t))
+                else onAnswer("%02d:%02d".format(t.hour, t.minute))
             },
         )
     }
@@ -677,7 +694,12 @@ private fun QuestionCard(
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(question.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                val shown = displayAnswer(question, answer, appOptions)
+                val shown = when (reminder?.mode) {
+                    ReminderMode.Habit -> "Обычно с ${reminder.windowStart} до ${reminder.windowEnd}"
+                    ReminderMode.Exact -> "Точное время · ${reminder.anchor}"
+                    ReminderMode.Off -> ReminderMode.Off.label
+                    null -> displayAnswer(question, answer, appOptions)
+                }
                 Text(
                     text = when {
                         justAnswered -> "Учту ✓  $shown"
@@ -712,6 +734,12 @@ private fun QuestionCard(
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 when {
+                    reminder != null -> ReminderChoices(
+                        reminder = reminder,
+                        presets = reminderTimes,
+                        onChange = onReminderChange,
+                        onPickTime = { pickTime = true },
+                    )
                     question.freeText -> FreeTextAnswer(question, answer, onAnswer)
                     question.multi -> MultiAnswer(question, answer, appOptions, onAnswer)
                     else -> FlowRow(
@@ -742,6 +770,36 @@ private fun QuestionCard(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+private val reminderPresets = mapOf(
+    ReminderPeriod.Morning to listOf(LocalTime.of(7, 30), LocalTime.of(8, 0)),
+    ReminderPeriod.Evening to listOf(LocalTime.of(19, 30), LocalTime.of(21, 0)),
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReminderChoices(
+    reminder: ReminderPreference,
+    presets: List<LocalTime>,
+    onChange: (ReminderPreference) -> Unit,
+    onPickTime: () -> Unit,
+) {
+    val exact = reminder.mode == ReminderMode.Exact
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        AnswerChip(ReminderMode.Habit.label, on = reminder.mode == ReminderMode.Habit) {
+            onChange(reminder.copy(mode = ReminderMode.Habit))
+        }
+        AnswerChip("Время", on = exact && reminder.anchor !in presets, onClick = onPickTime)
+        AnswerChip(ReminderMode.Off.label, on = reminder.mode == ReminderMode.Off) {
+            onChange(reminder.copy(mode = ReminderMode.Off))
+        }
+        presets.forEach { time ->
+            AnswerChip(time.toString(), on = exact && reminder.anchor == time) {
+                onChange(ReminderPreference(ReminderMode.Exact, time))
             }
         }
     }

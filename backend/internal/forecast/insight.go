@@ -113,7 +113,7 @@ func (g *Generator) InsightAs(ctx context.Context, userID, kind, arg string, tri
 	}
 	user := llm.BuildInsight(task, facts, profile)
 	return g.complete(ctx, userID, prompts.InsightSystem, analytics.ComponentLLMInsight,
-		trigger, cacheKind, today, user, limits)
+		trigger, cacheKind, today, user, limits, reviewSources{})
 }
 
 // insightCacheKind validates the kind and builds its cache key in one place, so an unknown

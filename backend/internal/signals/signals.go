@@ -370,13 +370,10 @@ func ForLastDay(days []*repo.DailyData, workApps map[string]bool, labelOf func(s
 	}
 
 	// The day started later than usual, by the phone rather than by Health Connect.
-	if f, ok := wakeUnlock(d); ok {
-		usual, n := avgLike(d, base, func(x *repo.DailyData) (float64, bool) { return wakeUnlock(x) })
-		if n >= 2 && f-usual >= 75 && !has(out, "false_start") && !has(out, "night_checks") {
-			add(Signal{Key: "late_start", Title: "Позднее начало дня",
-				Detail:   fmt.Sprintf("первая разблокировка в %s — обычно около %s", *d.FirstUnlock, hhmm(round(usual))),
-				strength: (float64(f) - usual) / 75})
-		}
+	if usual, diff, n := LateStart(d, base); n >= 2 && !has(out, "false_start") && !has(out, "night_checks") {
+		add(Signal{Key: "late_start", Title: "Позднее начало дня",
+			Detail:   fmt.Sprintf("первая разблокировка в %s — обычно около %s", *d.FirstUnlock, usual),
+			strength: diff / 75})
 	}
 
 	// How scattered the week's wake-ups are. Both directions: a steady rhythm is one of the
@@ -963,6 +960,101 @@ func wakeUnlock(d *repo.DailyData) (float64, bool) {
 		return 0, false
 	}
 	return float64(f), true
+}
+
+// LateStart compares the first unlock with the usual time, using the existing like-day baseline.
+func LateStart(day *repo.DailyData, history []*repo.DailyData) (usualTime string, difference float64, samples int) {
+	first, ok := wakeUnlock(day)
+	if !ok {
+		return "", 0, 0
+	}
+	usual, samples := avgLike(day, history, wakeUnlock)
+	if first-usual < 75 {
+		return "", 0, 0
+	}
+	return hhmm(round(usual)), first - usual, samples
+}
+
+// ScreenAtHour compares only completed intervals. A history day must have usage
+// events beyond the cutoff so a partial upload is not treated as an entire day.
+func ScreenAtHour(day *repo.DailyData, history []*repo.DailyData, hour int) (minutes, usual int, ok bool) {
+	total, ok := screenBefore(day.HourlyScreen, hour)
+	if !ok || total == 0 {
+		return 0, 0, false
+	}
+	average, samples := avgLike(day, history, func(previous *repo.DailyData) (float64, bool) {
+		if !coversUsageHour(previous, hour) {
+			return 0, false
+		}
+		minutes, valid := screenBefore(previous.HourlyScreen, hour)
+		return float64(minutes), valid && minutes > 0
+	})
+	return total, round(average), samples >= minSameKind
+}
+
+func coversUsageHour(day *repo.DailyData, hour int) bool {
+	if day.LastUnlock == nil {
+		return false
+	}
+	last, err := time.Parse("15:04", *day.LastUnlock)
+	return err == nil && last.Hour() >= hour
+}
+
+// QuestionUsage compares the two signals against the same set of covered historical days.
+func QuestionUsage(day *repo.DailyData, history []*repo.DailyData, hour int) (repo.QuestionFacts, bool) {
+	facts := repo.QuestionFacts{ThroughHour: hour}
+	screen, screenOK := screenBefore(day.HourlyScreen, hour)
+	unlocks, unlocksOK := unlocksBefore(day.HourlyUnlocks, hour)
+	if !screenOK || !unlocksOK || screen == 0 || unlocks == 0 {
+		return facts, false
+	}
+	covered := make([]*repo.DailyData, 0, len(history))
+	for _, past := range history {
+		s, sOK := screenBefore(past.HourlyScreen, hour)
+		u, uOK := unlocksBefore(past.HourlyUnlocks, hour)
+		if coversUsageHour(past, hour) && sOK && uOK && s > 0 && u > 0 {
+			covered = append(covered, past)
+		}
+	}
+	usualScreen, n := avgLike(day, covered, func(past *repo.DailyData) (float64, bool) {
+		s, ok := screenBefore(past.HourlyScreen, hour)
+		return float64(s), ok
+	})
+	usualUnlocks, _ := avgLike(day, covered, func(past *repo.DailyData) (float64, bool) {
+		u, ok := unlocksBefore(past.HourlyUnlocks, hour)
+		return float64(u), ok
+	})
+	facts.ScreenMin, facts.UsualScreen = screen, round(usualScreen)
+	facts.Unlocks, facts.UsualUnlocks = unlocks, round(usualUnlocks)
+	return facts, n >= minSameKind
+}
+
+func unlocksBefore(hourly []int, hour int) (int, bool) {
+	if len(hourly) != 24 || hour < 1 || hour > 23 {
+		return 0, false
+	}
+	total := 0
+	for _, count := range hourly[:hour] {
+		if count < 0 || count > 3600 {
+			return 0, false
+		}
+		total += count
+	}
+	return total, true
+}
+
+func screenBefore(hourly []int, hour int) (int, bool) {
+	if len(hourly) != 24 || hour < 1 || hour > 23 {
+		return 0, false
+	}
+	total := 0
+	for _, minutes := range hourly[:hour] {
+		if minutes < 0 || minutes > 60 {
+			return 0, false
+		}
+		total += minutes
+	}
+	return total, true
 }
 
 // isTopTwo reports whether the package is among the two most used apps of the day.

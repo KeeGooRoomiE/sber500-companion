@@ -10,7 +10,10 @@ import android.os.Process
 import dagger.hilt.android.qualifiers.ApplicationContext
 import ru.keegoo.companion.domain.model.AppUsage
 import ru.keegoo.companion.domain.model.UsageSnapshot
+import ru.keegoo.companion.domain.profile.ReminderDayPeaks
+import ru.keegoo.companion.domain.profile.dailyReminderPeaks
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -102,6 +105,33 @@ class UsageStatsCollector @Inject constructor(
     }
 
     fun hasPermission(): Boolean = context.hasUsageAccess()
+
+    internal fun reminderPeaks(
+        from: LocalDate,
+        until: LocalDate,
+        zone: ZoneId,
+    ): List<ReminderDayPeaks>? {
+        if (!hasPermission()) return null
+        val manager = context.getSystemService(UsageStatsManager::class.java) ?: return null
+        val events = manager.queryEvents(
+            from.atStartOfDay(zone).toInstant().toEpochMilli(),
+            until.atStartOfDay(zone).toInstant().toEpochMilli(),
+        ) ?: return null
+        var firstAvailable: LocalDate? = null
+        val unlocks = sequence {
+            val event = UsageEvents.Event()
+            while (events.hasNextEvent()) {
+                events.getNextEvent(event)
+                val local = Instant.ofEpochMilli(event.timeStamp).atZone(zone)
+                if (firstAvailable == null) firstAvailable = local.toLocalDate()
+                if (event.eventType == UsageEvents.Event.KEYGUARD_HIDDEN) yield(local)
+            }
+        }
+        val peaks = dailyReminderPeaks(unlocks)
+        // Android can truncate the requested range at the beginning of its retained event log.
+        val clippedDay = firstAvailable?.takeIf { it.isAfter(from) }
+        return peaks.filter { it.date >= from && it.date < until && it.date != clippedDay }
+    }
 
     /**
      * Longest stretch with the screen off inside [fromMs, toMs] — a proxy for sleep when

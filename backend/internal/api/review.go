@@ -40,7 +40,7 @@ func (h *Handler) History(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, m := range msgs {
 		d := m.Date.Format("2006-01-02")
-		out.Items = append(out.Items, HistoryItem{Date: d, Message: m.Message, Feedback: verdicts[d]})
+		out.Items = append(out.Items, HistoryItem{Date: d, Message: forecast.MorningReminderText(&m), Feedback: verdicts[d]})
 	}
 	writeJSON(w, http.StatusOK, out)
 }

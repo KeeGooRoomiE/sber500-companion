@@ -117,7 +117,7 @@ func (g *Generator) Followup(ctx context.Context, userID, kind string, date time
 
 	user := llm.BuildFollowup(insightPrompt, insight, q.Label)
 	return g.complete(ctx, userID, prompts.FollowupSystem, analytics.ComponentLLMFollowup,
-		analytics.TriggerFollowup, cacheKind, date, user, FollowupLimits)
+		analytics.TriggerFollowup, cacheKind, date, user, FollowupLimits, reviewSources{})
 }
 
 // insightFor returns the text the person is looking at and the prompt it was built from.

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/KeeGooRoomiE/sber500-companion/backend/internal/analytics"
 	"github.com/KeeGooRoomiE/sber500-companion/backend/internal/clock"
@@ -47,10 +48,17 @@ func TestChatFlowOnDatabase(t *testing.T) {
 			return
 		}
 		var input struct {
-			Mode    string
-			Source  string
-			Facts   []repo.ChatFact
-			Message string
+			Mode         string
+			Source       string
+			Facts        []repo.ChatFact
+			Message      string
+			History      []forecast.ChatLine
+			Observations struct {
+				Focus string `json:"focus"`
+				From  string `json:"from"`
+				AsOf  string `json:"as_of"`
+				Days  []struct{ Date string }
+			}
 		}
 		if err := json.Unmarshal([]byte(request.Messages[1].Content), &input); err != nil {
 			t.Error(err)
@@ -58,6 +66,30 @@ func TestChatFlowOnDatabase(t *testing.T) {
 		}
 		if strings.Contains(input.Message, "выбрать телефон") {
 			t.Error("off-topic sentence reached the model")
+		}
+		if input.Source == "pill" {
+			today := clock.Today()
+			want := map[string]struct {
+				focus       string
+				from, until int
+				days        []int
+			}{
+				"Что у меня происходило сегодня?":  {"today", 0, 0, []int{0}},
+				"Что можешь рассказать за неделю?": {"week", -6, 0, []int{-3, 0}},
+				"Какие привычки у меня видишь?":    {"habits", -30, -1, []int{-8, -3}},
+			}[input.Message]
+			got := input.Observations
+			if got.Focus != want.focus || got.From != today.AddDate(0, 0, want.from).Format(time.DateOnly) ||
+				got.AsOf != today.AddDate(0, 0, want.until).Format(time.DateOnly) ||
+				len(got.Days) != len(want.days) || len(input.History) != 0 {
+				t.Errorf("wrong context for %q: %+v", input.Message, got)
+			} else {
+				for i, offset := range want.days {
+					if got.Days[i].Date != today.AddDate(0, 0, offset).Format(time.DateOnly) {
+						t.Errorf("wrong day in %q: %v", input.Message, got.Days)
+					}
+				}
+			}
 		}
 		decision := llm.ChatDecision{Kind: "answer", Scope: "companion", Text: "Сегодня пока мало данных."}
 		switch input.Mode {
@@ -181,6 +213,24 @@ func TestChatFlowOnDatabase(t *testing.T) {
 	}
 	if got := string(post("chat", first.Token, starter, 200)); got != fallback || attempts.Load() != calls+1 {
 		t.Fatal("starter fallback was not replayed")
+	}
+	for _, ago := range []int{3, 8, 31} {
+		post("data/passive", first.Token, PassiveDataRequest{
+			Date: clock.Today().AddDate(0, 0, -ago).Format(time.DateOnly), ScreenMin: &screen,
+		}, 204)
+	}
+	for id, text := range map[string]string{
+		"pill_today":  "Что у меня происходило сегодня?",
+		"pill_week":   "Что можешь рассказать за неделю?",
+		"pill_habits": "Какие привычки у меня видишь?",
+	} {
+		pill := msg(id, text)
+		pill.Source = "pill"
+		pill.History = []forecast.ChatLine{{Role: "user", Text: "Покажи мои шаги вчера."}}
+		var reply forecast.ChatReply
+		if err := json.Unmarshal(post("chat", first.Token, pill, 200), &reply); err != nil || reply.Kind != "answer" {
+			t.Fatalf("prepared question %q failed: %+v, %v", text, reply, err)
+		}
 	}
 	var charged int32
 	if err := db.QueryRow(ctx, "SELECT count(*) FROM chat_model_usage WHERE user_id IN ($1,$2)", first.UserID, second.UserID).Scan(&charged); err != nil || charged != attempts.Load() {

@@ -142,6 +142,7 @@ object Events {
     enum class ChatEntryPoint(val id: String) {
         HomeButton("home_button"),
         HomeDailyQuestion("home_daily_question"),
+        ContextQuestionPush("context_question_push"),
         ProfileOrb("profile_orb"),
         ProfileInvitation("profile_invitation"),
     }

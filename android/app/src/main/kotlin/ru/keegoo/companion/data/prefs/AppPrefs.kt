@@ -16,6 +16,11 @@ import ru.keegoo.companion.domain.model.DayFeel
 import ru.keegoo.companion.domain.profile.GenQuestionPrefix
 import ru.keegoo.companion.domain.profile.GenQuestionTextPrefix
 import ru.keegoo.companion.domain.profile.genQuestionId
+import ru.keegoo.companion.domain.profile.ReminderDayPeaks
+import ru.keegoo.companion.domain.profile.ReminderPeriod
+import ru.keegoo.companion.domain.profile.ReminderPreference
+import ru.keegoo.companion.domain.profile.legacyReminderMode
+import java.time.format.DateTimeFormatter
 import java.time.LocalDate
 
 private val Context.appPrefs by preferencesDataStore(name = "companion_prefs")
@@ -27,6 +32,7 @@ private val KEY_BACKFILLED = booleanPreferencesKey("history_backfilled")
 private val KEY_CHECKIN_DATE = stringPreferencesKey("checkin_date")
 private val KEY_CHECKIN_FEEL = stringPreferencesKey("checkin_feel")
 private val KEY_CHECKIN_TAGS = stringSetPreferencesKey("checkin_tags")
+private val KEY_CHECKIN_NOTE = stringPreferencesKey("checkin_note")
 
 private const val PROFILE_PREFIX = "profile_"
 
@@ -80,9 +86,14 @@ suspend fun Context.claimFirstForecast(): Boolean {
 suspend fun Context.claimDailyEvent(name: String): Boolean {
     val key = stringPreferencesKey("event_day_$name")
     val today = LocalDate.now().toString()
-    if (appPrefs.data.first()[key] == today) return false
-    appPrefs.edit { it[key] = today }
-    return true
+    var claimed = false
+    appPrefs.edit { prefs ->
+        if (prefs[key] != today) {
+            prefs[key] = today
+            claimed = true
+        }
+    }
+    return claimed
 }
 
 suspend fun Context.isMorningDeliveredToday(): Boolean =
@@ -187,7 +198,7 @@ suspend fun Context.resetOnboarded() {
     appPrefs.edit { it[KEY_ONBOARDED] = false }
 }
 
-data class LocalCheckIn(val feel: DayFeel, val tags: Set<String>)
+data class LocalCheckIn(val feel: DayFeel, val tags: Set<String>, val note: String?)
 
 /** Today's check-in or null. Yesterday's answer doesn't count. */
 /**
@@ -206,7 +217,7 @@ val DAY_STARTS_AT: LocalTime = LocalTime.of(5, 0)
 fun Context.todayCheckIn(): Flow<LocalCheckIn?> = appPrefs.data.map { p ->
     if (p[KEY_CHECKIN_DATE] != checkInDay().toString()) return@map null
     val feel = p[KEY_CHECKIN_FEEL]?.let { runCatching { DayFeel.valueOf(it) }.getOrNull() } ?: return@map null
-    LocalCheckIn(feel, p[KEY_CHECKIN_TAGS].orEmpty())
+    LocalCheckIn(feel, p[KEY_CHECKIN_TAGS].orEmpty(), p[KEY_CHECKIN_NOTE])
 }
 
 private val KEY_CHECKIN_COUNT = androidx.datastore.preferences.core.intPreferencesKey("checkin_count")
@@ -215,7 +226,7 @@ private val KEY_CHECKIN_COUNTED = stringPreferencesKey("checkin_counted_date")
 /** How many different days were marked on this phone (since the build that started counting). */
 fun Context.checkInCount(): Flow<Int> = appPrefs.data.map { it[KEY_CHECKIN_COUNT] ?: 0 }
 
-suspend fun Context.saveCheckIn(feel: DayFeel, tags: Set<String>) {
+suspend fun Context.saveCheckIn(feel: DayFeel, tags: Set<String>, note: String? = null) {
     appPrefs.edit {
         // One per day: changing the answer or adding tags is the same mark.
         val day = checkInDay().toString()
@@ -226,6 +237,7 @@ suspend fun Context.saveCheckIn(feel: DayFeel, tags: Set<String>) {
         it[KEY_CHECKIN_DATE] = checkInDay().toString()
         it[KEY_CHECKIN_FEEL] = feel.name
         it[KEY_CHECKIN_TAGS] = tags
+        if (note == null) it.remove(KEY_CHECKIN_NOTE) else it[KEY_CHECKIN_NOTE] = note
     }
 }
 
@@ -234,6 +246,7 @@ suspend fun Context.clearCheckIn() {
         it.remove(KEY_CHECKIN_DATE)
         it.remove(KEY_CHECKIN_FEEL)
         it.remove(KEY_CHECKIN_TAGS)
+        it.remove(KEY_CHECKIN_NOTE)
     }
 }
 
@@ -244,6 +257,77 @@ suspend fun Context.profileAnswersNow(): Map<String, String> = appPrefs.data.fir
 
 suspend fun Context.saveProfileAnswer(questionId: String, answer: String) {
     appPrefs.edit { it[stringPreferencesKey(PROFILE_PREFIX + questionId)] = answer }
+}
+
+private val KEY_VIEWED_STORIES = stringSetPreferencesKey("viewed_stories")
+
+fun Context.viewedStories(): Flow<Set<String>> = appPrefs.data.map { it[KEY_VIEWED_STORIES].orEmpty() }
+
+suspend fun Context.markStoryViewed(id: String) {
+    appPrefs.edit { prefs -> prefs[KEY_VIEWED_STORIES] = prefs[KEY_VIEWED_STORIES].orEmpty() + id }
+}
+
+suspend fun Context.migrateReminderModes() {
+    val answers = profileAnswersNow()
+    if (ReminderPeriod.entries.all { it.modeKey in answers }) return
+    appPrefs.edit { prefs ->
+        for (period in ReminderPeriod.entries) {
+            val mode = stringPreferencesKey(PROFILE_PREFIX + period.modeKey)
+            if (prefs[mode] == null) {
+                val old = prefs[stringPreferencesKey(PROFILE_PREFIX + period.timeKey)]
+                prefs[mode] = legacyReminderMode(old).name
+            }
+        }
+    }
+}
+
+suspend fun Context.saveReminderPreference(period: ReminderPeriod, reminder: ReminderPreference) {
+    appPrefs.edit { prefs ->
+        prefs[stringPreferencesKey(PROFILE_PREFIX + period.modeKey)] = reminder.mode.name
+        prefs[stringPreferencesKey(PROFILE_PREFIX + period.timeKey)] =
+            reminder.anchor.format(DateTimeFormatter.ofPattern("HH:mm"))
+    }
+}
+
+private val KEY_HABIT_ZONE = stringPreferencesKey("reminder_habit_zone")
+private val KEY_HABIT_SINCE = stringPreferencesKey("reminder_habit_since")
+private val KEY_HABIT_COLLECTED = stringPreferencesKey("reminder_habit_collected")
+private val KEY_HABIT_PEAKS = stringSetPreferencesKey("reminder_habit_peaks")
+
+internal data class ReminderHabitHistory(
+    val zone: String?,
+    val since: LocalDate?,
+    val collectedOn: LocalDate?,
+    val peaks: List<ReminderDayPeaks>,
+)
+
+internal suspend fun Context.reminderHabitHistory(): ReminderHabitHistory {
+    val prefs = appPrefs.data.first()
+    return ReminderHabitHistory(
+        zone = prefs[KEY_HABIT_ZONE],
+        since = prefs[KEY_HABIT_SINCE]?.let(LocalDate::parse),
+        collectedOn = prefs[KEY_HABIT_COLLECTED]?.let(LocalDate::parse),
+        peaks = prefs[KEY_HABIT_PEAKS].orEmpty().mapNotNull { value ->
+            val fields = value.split('|')
+            if (fields.size != 3) return@mapNotNull null
+            val date = runCatching { LocalDate.parse(fields[0]) }.getOrNull() ?: return@mapNotNull null
+            ReminderDayPeaks(date, fields[1].toIntOrNull(), fields[2].toIntOrNull())
+        },
+    )
+}
+
+internal suspend fun Context.saveReminderHabitHistory(
+    zone: String,
+    since: LocalDate,
+    collectedOn: LocalDate,
+    peaks: List<ReminderDayPeaks>,
+) {
+    appPrefs.edit { prefs ->
+        prefs[KEY_HABIT_ZONE] = zone
+        prefs[KEY_HABIT_SINCE] = since.toString()
+        prefs[KEY_HABIT_COLLECTED] = collectedOn.toString()
+        prefs[KEY_HABIT_PEAKS] = peaks.map { "${it.date}|${it.morning ?: ""}|${it.evening ?: ""}" }.toSet()
+    }
 }
 
 private fun Preferences.profileMap(): Map<String, String> =

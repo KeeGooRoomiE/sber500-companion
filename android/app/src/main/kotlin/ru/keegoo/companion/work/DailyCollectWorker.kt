@@ -2,11 +2,14 @@ package ru.keegoo.companion.work
 
 import android.content.Context
 import android.os.BatteryManager
+import androidx.core.app.NotificationManagerCompat
 import androidx.hilt.work.HiltWorker
 import androidx.work.*
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import ru.keegoo.companion.data.prefs.setBackfilled
+import ru.keegoo.companion.data.prefs.ReminderConfig
+import ru.keegoo.companion.data.prefs.isOnboarded
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import ru.keegoo.companion.data.collector.HealthConnectCollector
@@ -33,8 +36,9 @@ class DailyCollectWorker @AssistedInject constructor(
     // sends the last N days instead of one — right after onboarding, so the day-0 forecast has history.
     override suspend fun doWork(): Result {
         val zone = ZoneId.systemDefault()
-        val today = LocalDate.now(zone)
         val now = Instant.now()
+        val local = now.atZone(zone)
+        val today = local.toLocalDate()
         val pastDays = inputData.getInt(KEY_BACKFILL_DAYS, 1).coerceIn(1, 7)
 
         val snapshots = (pastDays downTo 1).map { back ->
@@ -45,7 +49,13 @@ class DailyCollectWorker @AssistedInject constructor(
         // A day with nothing collected (no usage access, no Health Connect) is not sent at all:
         // an all-empty row would only look like "no activity" to the forecast.
         val toSend = snapshots.filter { it.usage != null || it.sleep != null || it.steps != null }
-        val ok = toSend.all { repository.postDailySnapshot(it).isSuccess }
+        val onboarded = applicationContext.isOnboarded()
+        val questionPush = ReminderConfig.midday(applicationContext).enabled &&
+            NotificationManagerCompat.from(applicationContext).areNotificationsEnabled()
+        val ok = toSend.all { snapshot ->
+            val captured = local.takeIf { onboarded && snapshot.date == today && snapshot.usage != null }
+            repository.postDailySnapshot(snapshot, captured, questionPush = captured != null && questionPush).isSuccess
+        }
 
         if (ok && pastDays > 1 && toSend.any { it.usage != null }) applicationContext.setBackfilled()
         return if (ok) Result.success() else Result.retry()

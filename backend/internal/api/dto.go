@@ -10,20 +10,24 @@ import (
 // --- requests ---
 
 type PassiveDataRequest struct {
-	Date           string        `json:"date"` // "2006-01-02"
-	SleepMin       *int          `json:"sleep_min"`
-	Bedtime        *string       `json:"bedtime"` // "23:30"
-	Wakeup         *string       `json:"wakeup"`  // "07:00"
-	Steps          *int          `json:"steps"`
-	ScreenMin      *int          `json:"screen_min"`
-	Unlocks        *int          `json:"unlocks"`
-	FirstUnlock    *string       `json:"first_unlock"`
-	LastUnlock     *string       `json:"last_unlock"`
-	TopApps        []AppUsageDTO `json:"top_apps"`
-	BatteryMorning *int          `json:"battery_morning"`
-	HourlyUnlocks  []int         `json:"hourly_unlocks"` // 24 values, local hours
-	HourlyScreen   []int         `json:"hourly_screen"`  // minutes per local hour
-	HourlySteps    []int         `json:"hourly_steps"`   // Health Connect steps per local hour
+	Date            string        `json:"date"` // "2006-01-02"
+	SleepMin        *int          `json:"sleep_min"`
+	Bedtime         *string       `json:"bedtime"` // "23:30"
+	Wakeup          *string       `json:"wakeup"`  // "07:00"
+	Steps           *int          `json:"steps"`
+	ScreenMin       *int          `json:"screen_min"`
+	Unlocks         *int          `json:"unlocks"`
+	FirstUnlock     *string       `json:"first_unlock"`
+	LastUnlock      *string       `json:"last_unlock"`
+	TopApps         []AppUsageDTO `json:"top_apps"`
+	BatteryMorning  *int          `json:"battery_morning"`
+	HourlyUnlocks   []int         `json:"hourly_unlocks"` // 24 values, local hours
+	HourlyScreen    []int         `json:"hourly_screen"`  // minutes per local hour
+	HourlySteps     []int         `json:"hourly_steps"`   // Health Connect steps per local hour
+	Timezone        string        `json:"timezone"`
+	CapturedAt      time.Time     `json:"captured_at"`
+	ContextQuestion bool          `json:"context_question"`
+	QuestionPush    bool          `json:"question_push"`
 }
 
 type PingRequest struct {
