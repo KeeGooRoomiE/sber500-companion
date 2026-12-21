@@ -2,7 +2,7 @@ name: Android Build
 
 on:
   push:
-    branches: [main, "codex/*-phone-build"]
+    branches: [main]
     paths:
       - 'android/**'
       - '.github/workflows/android-build.yml'
@@ -92,7 +92,7 @@ jobs:
           retention-days: 90
 
       - name: Notify Telegram
-        if: always() && !(startsWith(github.ref_name, 'codex/') && endsWith(github.ref_name, '-phone-build'))
+        if: always()
         env:
           TG_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT:  ${{ secrets.TG_CHAT_ID }}

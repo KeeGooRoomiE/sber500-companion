@@ -479,6 +479,7 @@ const MaxGenAnswers = 20
 // profileLines maps profile answers to plain context lines for the model.
 var profileLines = []struct{ key, label string }{
 	{"work_place", "Работает/учится"},
+	{"work_schedule", "График работы или учёбы"},
 	{"bedtime", "Обычно ложится"},
 	{"wake", "Обычно встаёт"},
 	{"wearable", "Часы или браслет"},

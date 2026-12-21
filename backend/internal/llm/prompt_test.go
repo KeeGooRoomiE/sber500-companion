@@ -16,13 +16,21 @@ func TestBuildPromptProfile(t *testing.T) {
 		TopApps:   []repo.AppUsage{{Package: "com.slack", Minutes: 90}, {Package: "org.telegram.messenger", Minutes: 40}},
 	}}
 	p := buildPrompt(MorningInput{Days: days, Profile: map[string]string{
-		"work_place": "Из дома",
-		"wearable":   "Нет",
-		"work_apps":  "com.slack",
-		"name":       "Саша", // must never reach the model
+		"work_place":    "Из дома",
+		"work_schedule": "Пн–пт с 9:00 до 18:00",
+		"wearable":      "Нет",
+		"work_apps":     "com.slack",
+		"name":          "Саша", // must never reach the model
 	}})
 
-	for _, want := range []string{"Контекст о человеке", "Работает/учится: Из дома", "Рабочие приложения: Slack", "Slack (рабочее) 90м", "Часов нет"} {
+	for _, want := range []string{
+		"Контекст о человеке",
+		"Работает/учится: Из дома",
+		"График работы или учёбы: Пн–пт с 9:00 до 18:00",
+		"Рабочие приложения: Slack",
+		"Slack (рабочее) 90м",
+		"Часов нет",
+	} {
 		if !strings.Contains(p, want) {
 			t.Errorf("prompt lacks %q:\n%s", want, p)
 		}

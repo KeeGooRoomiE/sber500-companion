@@ -16,9 +16,9 @@ data class ProfileQuestion(
     val hint: String? = null,
     val options: List<String> = emptyList(),
     val freeText: Boolean = false,
-    /** Shown greyed-out in the free-text field until something is typed. Null uses the generic
-     *  "Написать..." — only the name question needs an example rather than an instruction. */
+    /** Example shown in the free-text field until something is typed. */
     val freeTextPlaceholder: String? = null,
+    val freeTextMaxLength: Int = 30,
     val multi: Boolean = false,
     val oneTime: Boolean = false,
     /** Besides the ready-made options, «Своё время…» opens an hour/minute picker; stored as "HH:MM". */
@@ -31,6 +31,7 @@ object ProfileIds {
     const val NAME = "name"
     const val WORK_APPS = "work_apps"
     const val WORK = "work_place"
+    const val WORK_SCHEDULE = "work_schedule"
     const val TRIGGERS = "triggers"
     const val BEDTIME = "bedtime"
     const val WAKE = "wake"
@@ -98,6 +99,14 @@ val ProfileQuestions = listOf(
         "Так я отличу напряжённый рабочий день от обычного залипания", multi = true,
     ),
     ProfileQuestion(ProfileIds.WORK, "Где ты обычно работаешь или учишься?", null, listOf("Из дома", "В офисе", "По-разному", "Сейчас не работаю"), oneTime = true),
+    ProfileQuestion(
+        ProfileIds.WORK_SCHEDULE,
+        "Какой у тебя график работы или учёбы?",
+        freeText = true,
+        freeTextPlaceholder = "Например, пн–пт с 9:00 до 18:00",
+        freeTextMaxLength = 100,
+        oneTime = true,
+    ),
     ProfileQuestion(
         ProfileIds.TRIGGERS, "Что чаще всего выбивает из колеи?", "Можно несколько — на это я буду смотреть в первую очередь",
         listOf("Работа и звонки", "Недосып", "Погода", "Люди", "Нагрузка и спорт", "Ничего особенного"), multi = true, oneTime = true,

@@ -62,8 +62,6 @@ object Insights {
     const val STAT = "stat"
     const val RETRO = "retro"
     const val TAG = "tag"
-    const val PROFILE = "profile"
-    const val PROFILE_CLARIFY = "profile_clarify"
     const val ORBTAP = "orbtap"
 }
 

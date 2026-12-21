@@ -103,7 +103,6 @@ import ru.keegoo.companion.domain.profile.preference
 import ru.keegoo.companion.notifications.NotificationScheduler
 import ru.keegoo.companion.data.prefs.ReminderConfig
 import ru.keegoo.companion.data.prefs.saveReminderPreference
-import ru.keegoo.companion.ui.home.ThinkingLines
 import ru.keegoo.companion.ui.ScreenBackButton
 import ru.keegoo.companion.ui.motion.CompanionOrb
 import ru.keegoo.companion.ui.motion.OrbBoundsTransform
@@ -166,7 +165,6 @@ fun ProfileScreen(
     val loaded by answersFlow.collectAsState(initial = null)
     val answers = loaded.orEmpty()
     val topApps by vm.topApps.collectAsStateWithLifecycle()
-    val profileSummary by vm.profileSummary.collectAsStateWithLifecycle()
     val view = LocalView.current
     val openChat: (ChatEntryPoint) -> Unit = { point ->
         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -222,11 +220,6 @@ fun ProfileScreen(
     )
     val hiddenCount = questions.count { !visible(it) }
     val bars = WindowInsets.systemBars.asPaddingValues()
-
-    // «Твой профиль» sits right after the work-apps question — early enough to read as part of
-    // getting to know this person, not buried at the bottom. Falls back to right after the name
-    // when work apps aren't offered (no usage access yet), so it is never simply missing.
-    val summaryAfterId = if (questions.any { it.id == ProfileIds.WORK_APPS }) ProfileIds.WORK_APPS else ProfileIds.NAME
 
     // Whether the orb is collapsed — a flip, not a drag: scrolling does not move it pixel by
     // pixel, it just decides which of the two states is current. Two different thresholds (not
@@ -358,7 +351,7 @@ fun ProfileScreen(
             }
             // A plain function call: inside LazyItemScope a scoped AnimatedVisibility overload would not apply
             FoldAway(visible = visible(q)) {
-                Column(Modifier.padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.padding(bottom = 10.dp)) {
                     QuestionCard(
                         modifier = rise,
                         question = q,
@@ -377,14 +370,6 @@ fun ProfileScreen(
                             }
                         },
                     )
-                    if (q.id == summaryAfterId) {
-                        ProfileSummaryCard(
-                            modifier = rise,
-                            summary = profileSummary,
-                            onClarify = vm::openClarify,
-                            onAnswer = vm::answerClarify,
-                        )
-                    }
                 }
             }
         }
@@ -518,96 +503,6 @@ private fun FoldAway(visible: Boolean, content: @Composable () -> Unit) {
         enter = expandVertically(spring(dampingRatio = 1f, stiffness = 300f)) + fadeIn(),
         exit = fadeOut(tween(600)) + shrinkVertically(tween(700, delayMillis = 200)),
     ) { content() }
-}
-
-// ─── «Твой профиль» ───────────────────────────────────────────────────────────
-
-/**
- * «Твой профиль»: how the model reads this person, read fresh once a day. Same accordion shape
- * as the questions around it — collapsed by default, an arrow opens it — but there is nothing
- * to answer here on open, only «Уточнить» underneath once the text has loaded.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ProfileSummaryCard(
-    modifier: Modifier,
-    summary: ProfileSummaryUi,
-    onClarify: () -> Unit,
-    onAnswer: (String) -> Unit,
-) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    val chevron by animateFloatAsState(if (expanded) 180f else 0f, tween(280), label = "summaryChevron")
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(AppShapes.card)
-            .background(MaterialTheme.colorScheme.surface),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { expanded = !expanded }
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Твой профиль", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                Text(
-                    text = "То, как я тебя вижу на основе данных",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Text(
-                "▾",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.graphicsLayer { rotationZ = chevron },
-            )
-        }
-        AnimatedVisibility(
-            visible = expanded,
-            enter = expandVertically(spring(dampingRatio = 1f, stiffness = 400f)) + fadeIn(),
-            exit = shrinkVertically(tween(220)) + fadeOut(tween(150)),
-        ) {
-            Column(
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                if (summary.text == null) ThinkingLines(2) else {
-                    Text(summary.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                }
-                when {
-                    summary.clarify?.answered == true ->
-                        Text("Учту ✓", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                    summary.clarify == null ->
-                        if (summary.clarifyAvailable && summary.text != null) {
-                            Text(
-                                text = "Уточнить",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.clickable(onClick = onClarify),
-                            )
-                        }
-                    summary.clarify.failed -> {} // nothing to ask right now — stays quiet
-                    summary.clarify.question == null -> ThinkingLines(1)
-                    else -> {
-                        Text(
-                            text = summary.clarify.question,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            summary.clarify.options.forEach { opt ->
-                                AnswerChip(text = opt, on = false, onClick = { onAnswer(opt) })
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
 
 @Composable
@@ -833,7 +728,7 @@ private fun FreeTextAnswer(question: ProfileQuestion, answer: String?, onAnswer:
     }
     OutlinedTextField(
         value = text,
-        onValueChange = { text = it.take(30) },
+        onValueChange = { text = it.take(question.freeTextMaxLength) },
         singleLine = true,
         placeholder = { Text(question.freeTextPlaceholder ?: "Написать...") },
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),

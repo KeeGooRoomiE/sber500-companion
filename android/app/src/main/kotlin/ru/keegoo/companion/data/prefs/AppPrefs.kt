@@ -112,19 +112,6 @@ suspend fun Context.markReviewNotified() {
     appPrefs.edit { it[KEY_REVIEW_NOTIFIED] = LocalDate.now().toString() }
 }
 
-/**
- * «Уточнить» under «Твой профиль» — answering it once a day regenerates the profile text with
- * the new fact folded in. Resets at midnight like the other day-scoped flags here.
- */
-private val KEY_PROFILE_CLARIFIED = stringPreferencesKey("profile_clarified_date")
-
-suspend fun Context.wasProfileClarifiedToday(): Boolean =
-    appPrefs.data.first()[KEY_PROFILE_CLARIFIED] == LocalDate.now().toString()
-
-suspend fun Context.markProfileClarified() {
-    appPrefs.edit { it[KEY_PROFILE_CLARIFIED] = LocalDate.now().toString() }
-}
-
 /** Fresh generated questions in one day — tied to actually answering one, not to how many
  *  times the screen is opened. The server mirrors the same number (3 cache slots a day). */
 const val MaxGenQuestionSlotsPerDay = 3
