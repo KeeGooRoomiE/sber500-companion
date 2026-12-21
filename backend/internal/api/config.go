@@ -20,10 +20,11 @@ import (
 type AppConfig struct {
 	Version int `json:"version"` // schema version, bumped only when a key changes meaning
 
-	Midday  MiddayConfig  `json:"midday"`
-	Evening EveningConfig `json:"evening"`
-	Silence SilenceConfig `json:"silence"`
-	Update  UpdateConfig  `json:"update"`
+	Midday  MiddayConfig             `json:"midday"`
+	Evening EveningConfig            `json:"evening"`
+	Silence SilenceConfig            `json:"silence"`
+	Update  UpdateConfig             `json:"update"`
+	Stories map[string]StorySchedule `json:"stories,omitempty"`
 
 	// Flags switch on mechanics that already exist in the shipped build.
 	Flags map[string]bool `json:"flags"`

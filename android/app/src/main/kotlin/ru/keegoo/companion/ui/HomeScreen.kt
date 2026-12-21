@@ -10,6 +10,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -78,6 +79,7 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -99,6 +101,9 @@ import ru.keegoo.companion.ui.permissions.usageAccessIntent
 import ru.keegoo.companion.ui.home.DayTimelineCard
 import ru.keegoo.companion.ui.home.FeedbackRow
 import ru.keegoo.companion.ui.home.HistorySection
+import ru.keegoo.companion.ui.stories.StoriesRow
+import ru.keegoo.companion.ui.stories.StoriesViewModel
+import ru.keegoo.companion.ui.stories.StoryViewer
 import ru.keegoo.companion.ui.home.ReviewSheet
 import ru.keegoo.companion.ui.home.ReviewUi
 import ru.keegoo.companion.ui.home.HomeUiState
@@ -108,6 +113,8 @@ import ru.keegoo.companion.ui.home.StatSheet
 import ru.keegoo.companion.ui.home.StatsRow
 import ru.keegoo.companion.ui.home.statEntries
 import ru.keegoo.companion.ui.motion.BackdropScene
+import ru.keegoo.companion.ui.motion.CompanionBackdrop
+import ru.keegoo.companion.ui.theme.CompanionTheme
 import ru.keegoo.companion.ui.motion.CardBoundsTransform
 import ru.keegoo.companion.ui.motion.CompanionOrb
 import ru.keegoo.companion.ui.motion.LocalBackdrop
@@ -131,10 +138,12 @@ fun HomeScreen(
     sharedScope: SharedTransitionScope,
     animatedScope: AnimatedVisibilityScope,
     onOpenProfile: () -> Unit,
-    onOpenChat: (dailyQuestion: String?) -> Unit,
+    onOpenChat: (contextQuestionId: String?) -> Unit,
     vm: HomeViewModel = hiltViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val storiesVm: StoriesViewModel = hiltViewModel()
+    val stories by storiesVm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val backdrop = LocalBackdrop.current
 
@@ -144,7 +153,12 @@ fun HomeScreen(
     // Fresh numbers every time the person comes back to the app
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) vm.refresh() }
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                vm.refresh()
+                storiesVm.refresh()
+            }
+        }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
@@ -174,6 +188,9 @@ fun HomeScreen(
     // Keep the last review around so the sheet can animate out after it's closed
     var shownReview by remember { mutableStateOf<ReviewUi?>(null) }
     if (state.review != null) shownReview = state.review
+    stories.story?.let { story ->
+        StoryViewer(story, onViewed = { storiesVm.complete(story.id) }, onClose = storiesVm::close)
+    }
 
     // «Коротко» drops the tiles and the timeline: interview #17 described a profile for whom a
     // daily readout of their own numbers is the stressor itself, and softer wording does not
@@ -191,7 +208,6 @@ fun HomeScreen(
     // «Как идёт день» now lives inside the forecast card itself (MorningCard) rather than as
     // its own block — a standalone white card with nothing to tap read as clutter once the
     // question that used to live there got pulled out of it.
-    val midday = state.insights[insightKey(Insights.MIDDAY)]
     val blocks = baseBlocks
     val bars = WindowInsets.systemBars.asPaddingValues()
     // A tile with nothing in it is just a dash taking up space — most often sleep, when Health
@@ -218,6 +234,9 @@ fun HomeScreen(
                     onOrbClick = onOpenProfile,
                 )
             }
+            if (stories.covers.isNotEmpty() || stories.notice != null) {
+                item(key = "stories") { StoriesRow(stories, onOpen = storiesVm::open) }
+            }
             items(blocks, key = { it.name }) { block ->
                 // Blocks below the hero card rise in one after another once the orb has landed.
                 val enterDelay = when (block) {
@@ -238,7 +257,7 @@ fun HomeScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 // Right above the forecast it follows into on a tap — same spot
                                 // regardless of whether CheckIn sits before or after Morning.
-                                state.dailyQuestion?.let { question ->
+                                state.contextQuestionId?.let { question ->
                                     DailyQuestionBanner(modifier = rise, onClick = {
                                         onOpenChat(question)
                                     })
@@ -252,7 +271,6 @@ fun HomeScreen(
                                         clipInOverlayDuringTransition = OverlayClip(AppShapes.cardHero),
                                     ),
                                     state = state,
-                                    midday = midday,
                                     onRate = vm::rateMorning,
                                     onOpenChat = { onOpenChat(null) },
                                     onOpenUsageAccess = {
@@ -291,12 +309,14 @@ fun HomeScreen(
                             modifier = rise,
                             selected = state.checkedIn,
                             tags = state.tags,
+                            note = state.checkInNote,
                             valueLine = Day0Copy.CHECKIN_VALUE.takeIf { state.day0.acquaintance },
                             highlighted = evening,
                             insight = CheckInTags.firstOrNull { it in state.tags }
                                 ?.let { state.insights[insightKey(Insights.TAG, it)] },
                             onSelect = vm::onCheckIn,
                             onToggleTag = vm::onToggleTag,
+                            onSaveNote = vm::onSaveCheckInNote,
                         )
                     }
                 }
@@ -305,9 +325,7 @@ fun HomeScreen(
                 HistorySection(
                     modifier = Modifier.animateItem(),
                     history = state.history,
-                    insights = state.insights,
                     onWeekly = vm::openWeekReview,
-                    onOpenPast = { date -> vm.loadInsight(Insights.RETRO, date) },
                 )
             }
         }
@@ -529,7 +547,7 @@ private fun ShimmerBox(modifier: Modifier, baseColor: Color) {
 private fun MorningCard(
     modifier: Modifier,
     state: HomeUiState,
-    midday: InsightUi?,
+    midday: InsightUi? = null,
     onRate: (Boolean) -> Unit,
     onOpenChat: () -> Unit,
     onOpenUsageAccess: () -> Unit,
@@ -832,6 +850,47 @@ private fun FactRow(fact: ForecastFact, index: Int, modifier: Modifier = Modifie
                     Offset(mx, -3.dp.toPx()), Offset(mx, size.height + 3.dp.toPx()),
                     2.dp.toPx(),
                 )
+            }
+        }
+    }
+}
+
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Preview(name = "Главный экран для лендинга", widthDp = 360, heightDp = 720, locale = "ru")
+@Composable
+private fun LandingHomePreview() {
+    val state = HomeUiState(
+        isLoading = false,
+        forecast = "Вчера ты взял телефон в последний раз в 00:47. Сегодня спал 6 ч 24 мин — на 48 минут меньше обычного.",
+        screenMin = 258,
+        sleepMin = 384,
+        unlocks = 64,
+        hourlyScreen = listOf(2, 0, 0, 0, 0, 0, 3, 7, 27, 38, 28, 44, 49, 37, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+    )
+    CompanionTheme(darkTheme = false) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            CompanionBackdrop(Modifier.fillMaxSize())
+            SharedTransitionLayout {
+                val shared = this
+                AnimatedVisibility(visible = true) {
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 22.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        TopBar(shared, this@AnimatedVisibility, "Добрый день", false, onOrbClick = {})
+                        MorningCard(
+                            modifier = Modifier,
+                            state = state,
+                            midday = InsightUi(text = "К этому часу ты прошёл 6 240 шагов — больше, чем обычно к обеду."),
+                            onRate = {},
+                            onOpenChat = {},
+                            onOpenUsageAccess = {},
+                        )
+                        StatsRow(Modifier, shared, statEntries(state).filter { it.value != null }, null, onOpen = {})
+                        DayTimelineCard(Modifier, state.hourlyScreen, onReviewYesterday = {}, onReviewToday = {})
+                    }
+                }
             }
         }
     }

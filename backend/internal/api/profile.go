@@ -12,16 +12,17 @@ import (
 // profileLimits lists the answers the server accepts and their max length.
 // The name is deliberately absent: it stays on the phone and never reaches the LLM.
 var profileLimits = map[string]int{
-	"work_place":   100,
-	"bedtime":      100,
-	"wake":         100,
-	"wearable":     100,
-	"tone":         100,
-	"goal":         300,
-	"triggers":     300,
-	"work_apps":    1500, // comma-separated package names
-	"morning_time": 10,
-	"evening_time": 10,
+	"work_place":    100,
+	"work_schedule": 100,
+	"bedtime":       100,
+	"wake":          100,
+	"wearable":      100,
+	"tone":          100,
+	"goal":          300,
+	"triggers":      300,
+	"work_apps":     1500, // comma-separated package names
+	"morning_time":  10,
+	"evening_time":  10,
 	// Added with the depth question and missed here, so the answer was silently dropped —
 	// the list is an allowlist and «Unknown keys are dropped».
 	"depth": 100,

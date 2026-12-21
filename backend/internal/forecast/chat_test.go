@@ -5,6 +5,7 @@ import (
 	"github.com/KeeGooRoomiE/sber500-companion/backend/internal/repo"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -20,6 +21,28 @@ func TestChatIntent(t *testing.T) {
 	} {
 		if got := chatMode(text); got != want {
 			t.Errorf("%s: %s, want %s", text, got, want)
+		}
+	}
+}
+
+func TestPreparedChatFocusUsesTheRequestedCalendarWindow(t *testing.T) {
+	today, _ := time.Parse(time.DateOnly, "2026-12-20")
+	for _, tt := range []struct {
+		prompt      string
+		focus       chatFocus
+		from, until string
+	}{
+		{"Что у меня происходило сегодня?", focusToday, "2026-12-20", "2026-12-20"},
+		{"Что можешь рассказать за неделю?", focusWeek, "2026-12-14", "2026-12-20"},
+		{"Какие привычки у меня видишь?", focusHabits, "2026-11-20", "2026-12-19"},
+	} {
+		if got := scopedChatMessage(tt.prompt, nil); got != tt.prompt {
+			t.Errorf("prepared question was blocked: %q", tt.prompt)
+		}
+		focus := preparedChatFocus(tt.prompt)
+		from, until := focus.window(today, tt.prompt)
+		if focus != tt.focus || from.Format(time.DateOnly) != tt.from || until.Format(time.DateOnly) != tt.until {
+			t.Errorf("%q selected %s, %v–%v", tt.prompt, focus, from, until)
 		}
 	}
 }

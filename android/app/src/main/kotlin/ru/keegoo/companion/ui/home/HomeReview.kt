@@ -46,7 +46,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import kotlinx.coroutines.delay
@@ -62,7 +61,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.keegoo.companion.data.api.model.FollowupQuestionDto
@@ -205,14 +203,12 @@ internal fun PillButton(text: String, modifier: Modifier = Modifier, filled: Boo
 
 // ─── History ──────────────────────────────────────────────────────────────────
 
-/** Past forecasts as small panels (tap to read in full) + «Итоги недели». */
+/** Past forecasts shown in full, with a separate action for «Итоги недели». */
 @Composable
 internal fun HistorySection(
     modifier: Modifier,
     history: List<HistoryItem>,
-    insights: Map<String, InsightUi>,
     onWeekly: () -> Unit,
-    onOpenPast: (String) -> Unit,
 ) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -228,21 +224,17 @@ internal fun HistorySection(
         val past = history.filter { it.date != LocalDate.now().toString() }
         if (past.isEmpty()) {
             Text(
-                text = "Здесь будут прогнозы прошлых дней — можно будет вернуться и сравнить.",
+                text = "Здесь появятся прогнозы прошлых дней.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        past.forEach { HistoryPanel(it, insights[insightKey(Insights.RETRO, it.date)], onOpenPast) }
+        past.forEach { HistoryPanel(it) }
     }
 }
 
 @Composable
-private fun HistoryPanel(item: HistoryItem, insight: InsightUi?, onOpen: (String) -> Unit) {
-    var open by rememberSaveable(item.date) { mutableStateOf(false) }
-    // Only when the panel is actually unfolded: a week of history on screen would otherwise be
-    // a week of calls for text nobody asked to see.
-    LaunchedEffect(open) { if (open) onOpen(item.date) }
+private fun HistoryPanel(item: HistoryItem) {
     val date = runCatching { LocalDate.parse(item.date).format(DayLabel).replaceFirstChar { it.titlecase(Ru) } }
         .getOrDefault(item.date)
     Column(
@@ -250,8 +242,6 @@ private fun HistoryPanel(item: HistoryItem, insight: InsightUi?, onOpen: (String
             .fillMaxWidth()
             .clip(AppShapes.card)
             .background(MaterialTheme.colorScheme.surface.copy(alpha = .85f))
-            .clickable { open = !open }
-            .animateContentSize(spring(dampingRatio = 1f, stiffness = 400f))
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -272,10 +262,7 @@ private fun HistoryPanel(item: HistoryItem, insight: InsightUi?, onOpen: (String
             text = item.message,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = if (open) Int.MAX_VALUE else 2,
-            overflow = TextOverflow.Ellipsis,
         )
-        if (open) InsightLine(insight, modifier = Modifier.padding(top = 6.dp), label = "Как вышло")
     }
 }
 

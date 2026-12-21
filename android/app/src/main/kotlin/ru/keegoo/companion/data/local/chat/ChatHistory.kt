@@ -12,7 +12,6 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
-import com.google.gson.Gson
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -40,9 +39,7 @@ data class ChatMessage(
     val previousCount: Long = 0,
     val profileSynced: Boolean = true,
     val searchText: String = text.lowercase(),
-) {
-    fun pills(): List<String> = Gson().fromJson(pillsJson, Array<String>::class.java)?.toList().orEmpty()
-}
+)
 
 @Dao
 abstract class ChatHistory {

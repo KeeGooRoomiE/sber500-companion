@@ -296,7 +296,11 @@ fun showReviewNotification(context: Context, text: String, forecastDate: String?
     Events.notificationShown("review")
 }
 
-fun showCheckinNotification(context: Context, copy: NotificationCopy = copyFor(context, "evening", EveningCopies)) {
+fun showCheckinNotification(
+    context: Context,
+    copy: NotificationCopy = copyFor(context, "evening", EveningCopies),
+    continuation: String? = null,
+) {
     fun actionIntent(feel: String): PendingIntent {
         val intent = Intent(ACTION_CHECKIN).apply {
             setPackage(context.packageName)
@@ -309,10 +313,10 @@ fun showCheckinNotification(context: Context, copy: NotificationCopy = copyFor(c
         )
     }
 
-    val notif = NotificationCompat.Builder(context, CHANNEL_CHECKIN)
+    val builder = NotificationCompat.Builder(context, CHANNEL_CHECKIN)
         .setSmallIcon(android.R.drawable.ic_dialog_info)
         .setContentTitle(copy.title)
-        .setContentText(copy.body)
+        .setContentText(continuation ?: copy.body)
         .setPriority(NotificationCompat.PRIORITY_DEFAULT)
         .setContentIntent(openAppIntent(context, "checkin"))
         .setDeleteIntent(dismissIntent(context, "checkin"))
@@ -320,9 +324,11 @@ fun showCheckinNotification(context: Context, copy: NotificationCopy = copyFor(c
         .addAction(0, "😊 Отлично",   actionIntent("OK"))
         .addAction(0, "😐 Нормально", actionIntent("MEH"))
         .addAction(0, "😮‍💨 Тяжело",   actionIntent("HARD"))
-        .build()
+    if (continuation != null) {
+        builder.setStyle(NotificationCompat.BigTextStyle().bigText("$continuation\n\n${copy.body}"))
+    }
 
     // POST_NOTIFICATIONS may be denied — notify() then throws SecurityException on some OEMs
-    runCatching { NotificationManagerCompat.from(context).notify(NOTIF_ID_CHECKIN, notif) }
+    runCatching { NotificationManagerCompat.from(context).notify(NOTIF_ID_CHECKIN, builder.build()) }
     Events.notificationShown("checkin")
 }

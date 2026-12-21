@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func testClient(t *testing.T, status int, seen *map[string]any, auth *string) *Client {
@@ -26,6 +27,23 @@ func testClient(t *testing.T, status int, seen *map[string]any, auth *string) *C
 	}))
 	t.Cleanup(srv.Close)
 	return &Client{projectID: "proj", token: "svc", base: srv.URL, http: srv.Client()}
+}
+
+func TestContextQuestionNotificationContainsLinkAndExpiry(t *testing.T) {
+	var body map[string]any
+	c := testClient(t, 200, &body, nil)
+	if err := c.Send(context.Background(), "dev-token", Message{
+		Title: "Companion", Body: "Есть вопрос про твой день", QuestionID: "42", TTL: 3 * time.Minute,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	msg := body["message"].(map[string]any)
+	android := msg["android"].(map[string]any)
+	notification := android["notification"].(map[string]any)
+	if msg["data"].(map[string]any)["question_id"] != "42" || android["ttl"] != "180s" ||
+		notification["click_action_type"] != float64(1) || notification["click_action"] != "companion://context-question/42" {
+		t.Fatalf("unexpected payload: %+v", msg)
+	}
 }
 
 func TestSendIsAlwaysANotificationMessage(t *testing.T) {

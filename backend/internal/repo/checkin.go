@@ -13,6 +13,7 @@ type CheckIn struct {
 	DayFeel  string // "ok" | "meh" | "hard"
 	Tags     []string
 	NoteText *string
+	Revision int64
 }
 
 type CheckInRepo struct{ db *pgxpool.Pool }
@@ -26,7 +27,10 @@ func (r *CheckInRepo) Upsert(ctx context.Context, c *CheckIn) error {
 		ON CONFLICT (user_id, date) DO UPDATE SET
 		  day_feel  = EXCLUDED.day_feel,
 		  tags      = EXCLUDED.tags,
-		  note_text = EXCLUDED.note_text
+		  note_text = EXCLUDED.note_text,
+          revision  = checkins.revision + 1
+        WHERE (checkins.day_feel, checkins.tags, checkins.note_text)
+          IS DISTINCT FROM (EXCLUDED.day_feel, EXCLUDED.tags, EXCLUDED.note_text)
 	`, c.UserID, c.Date, c.DayFeel, c.Tags, c.NoteText)
 	return err
 }
@@ -34,12 +38,12 @@ func (r *CheckInRepo) Upsert(ctx context.Context, c *CheckIn) error {
 func (r *CheckInRepo) Latest(ctx context.Context, userID string) (*CheckIn, error) {
 	c := &CheckIn{}
 	err := r.db.QueryRow(ctx, `
-		SELECT user_id, date, day_feel, tags, note_text
+		SELECT user_id, date, day_feel, tags, note_text, revision
 		FROM checkins
 		WHERE user_id = $1
 		ORDER BY date DESC
 		LIMIT 1
-	`, userID).Scan(&c.UserID, &c.Date, &c.DayFeel, &c.Tags, &c.NoteText)
+	`, userID).Scan(&c.UserID, &c.Date, &c.DayFeel, &c.Tags, &c.NoteText, &c.Revision)
 	if err != nil {
 		return nil, err
 	}
@@ -49,7 +53,7 @@ func (r *CheckInRepo) Latest(ctx context.Context, userID string) (*CheckIn, erro
 // Range returns check-ins in [from, to] keyed by date ("2006-01-02").
 func (r *CheckInRepo) Range(ctx context.Context, userID string, from, to time.Time) (map[string]*CheckIn, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT user_id, date, day_feel, tags, note_text FROM checkins
+		SELECT user_id, date, day_feel, tags, note_text, revision FROM checkins
 		WHERE user_id = $1 AND date BETWEEN $2 AND $3
 	`, userID, from, to)
 	if err != nil {
@@ -59,7 +63,7 @@ func (r *CheckInRepo) Range(ctx context.Context, userID string, from, to time.Ti
 	out := map[string]*CheckIn{}
 	for rows.Next() {
 		c := &CheckIn{}
-		if err := rows.Scan(&c.UserID, &c.Date, &c.DayFeel, &c.Tags, &c.NoteText); err != nil {
+		if err := rows.Scan(&c.UserID, &c.Date, &c.DayFeel, &c.Tags, &c.NoteText, &c.Revision); err != nil {
 			return nil, err
 		}
 		out[c.Date.Format("2006-01-02")] = c

@@ -31,7 +31,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,7 +50,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
 import ru.keegoo.companion.domain.model.DayFeel
 import ru.keegoo.companion.ui.theme.AppShapes
 import ru.keegoo.companion.ui.theme.FeelingHard
@@ -65,18 +66,17 @@ private val FeelOptions = listOf(
     FeelOption(DayFeel.HARD, "😮‍💨", "Тяжело", FeelingHard),
 )
 
-/** Pause after both answers are in, before the card folds into one line. */
-private const val COLLAPSE_DELAY_MS = 4_000L
-
 @Composable
 internal fun CheckInSection(
     modifier: Modifier,
     selected: DayFeel?,
     tags: Set<String>,
+    note: String?,
     highlighted: Boolean,
     insight: InsightUi?,
     onSelect: (DayFeel) -> Unit,
     onToggleTag: (String) -> Unit,
+    onSaveNote: (String) -> Unit,
     /** «День 0»: what the mark gives back, shown until the person has a few marks behind them. */
     valueLine: String? = null,
 ) {
@@ -84,11 +84,10 @@ internal fun CheckInSection(
     val ring by animateFloatAsState(if (highlighted) 1f else 0f, tween(400), label = "ring")
 
     var collapsed by rememberSaveable { mutableStateOf(false) }
-    // Touched in this visit: then wait before folding. Answered earlier: fold right away.
+    // Keep an active editor open until the user finishes selecting factors.
     var touched by remember { mutableStateOf(false) }
-    LaunchedEffect(selected, tags) {
-        if (selected != null && tags.isNotEmpty() && !collapsed) {
-            if (touched) delay(COLLAPSE_DELAY_MS)
+    LaunchedEffect(selected, tags, note) {
+        if (selected != null && (tags.isNotEmpty() || note != null) && !touched) {
             collapsed = true
         }
     }
@@ -109,13 +108,21 @@ internal fun CheckInSection(
             label = "checkinFold",
         ) { folded ->
             if (folded && selected != null) {
-                CheckInSummary(selected, tags, insight, onEdit = { collapsed = false })
+                CheckInSummary(selected, tags, note, insight, onEdit = {
+                    touched = true
+                    collapsed = false
+                })
             } else {
                 CheckInForm(
                     selected = selected,
                     tags = tags,
+                    note = note,
                     onSelect = { touched = true; onSelect(it) },
                     onToggleTag = { touched = true; onToggleTag(it) },
+                    onDone = {
+                        onSaveNote(it)
+                        collapsed = true
+                    },
                     valueLine = valueLine,
                 )
             }
@@ -124,7 +131,7 @@ internal fun CheckInSection(
 }
 
 @Composable
-private fun CheckInSummary(selected: DayFeel, tags: Set<String>, insight: InsightUi?, onEdit: () -> Unit) {
+private fun CheckInSummary(selected: DayFeel, tags: Set<String>, note: String?, insight: InsightUi?, onEdit: () -> Unit) {
     val option = FeelOptions.first { it.feel == selected }
     Column(Modifier.fillMaxWidth()) {
     Row(
@@ -150,6 +157,15 @@ private fun CheckInSummary(selected: DayFeel, tags: Set<String>, insight: Insigh
                     maxLines = 1,
                 )
             }
+            if (note != null) {
+                Text(
+                    text = note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            }
         }
         Text(
             text = "Изменить",
@@ -172,11 +188,19 @@ private fun CheckInSummary(selected: DayFeel, tags: Set<String>, insight: Insigh
 private fun CheckInForm(
     selected: DayFeel?,
     tags: Set<String>,
+    note: String?,
     onSelect: (DayFeel) -> Unit,
     onToggleTag: (String) -> Unit,
+    onDone: (String) -> Unit,
     valueLine: String? = null,
 ) {
     val view = LocalView.current
+    var showMore by rememberSaveable { mutableStateOf(false) }
+    var showNote by rememberSaveable(note) { mutableStateOf(note != null) }
+    var draft by rememberSaveable(note) { mutableStateOf(note.orEmpty()) }
+    val visibleTags = CheckInPrimaryTags + CheckInTags.filter {
+        it !in CheckInPrimaryTags && (it in tags || showMore && it in CheckInExtraTags)
+    }
     Column(
         modifier = Modifier.fillMaxWidth().padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -224,7 +248,7 @@ private fun CheckInForm(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Что повлияло?",
+                    text = "Что повлияло на твой день?",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -232,10 +256,11 @@ private fun CheckInForm(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    CheckInTags.forEachIndexed { i, tag ->
+                    visibleTags.forEachIndexed { i, tag ->
                         TagChip(
                             text = tag,
                             on = tag in tags,
+                            enabled = tag in tags || tags.size < MAX_CHECK_IN_TAGS,
                             onClick = {
                                 view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                 onToggleTag(tag)
@@ -246,14 +271,43 @@ private fun CheckInForm(
                             ),
                         )
                     }
+                    TagChip(if (showMore) "Свернуть" else "Ещё", on = showMore, onClick = {
+                        showMore = !showMore
+                    })
+                    if (!showNote) {
+                        TagChip("Свой вариант", on = false, onClick = { showNote = true })
+                    }
                 }
-                Text(
-                    text = if (tags.isEmpty()) "Сохранено ✓ · отметь, что повлияло, и карточка свернётся"
-                    else "Сохранено ✓ · учту в завтрашнем прогнозе",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = HealthLevel.Good.color(),
-                    fontWeight = FontWeight.SemiBold,
-                )
+                if (tags.size >= MAX_CHECK_IN_TAGS) {
+                    Text(
+                        text = "Можно отметить до шести факторов",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (showNote) {
+                    OutlinedTextField(
+                        value = draft,
+                        onValueChange = { draft = it.take(MAX_CHECK_IN_NOTE_LENGTH) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Свой вариант") },
+                        singleLine = true,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Оценка сохранена",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = HealthLevel.Good.color(),
+                    )
+                    TextButton(onClick = { onDone(draft) }) {
+                        Text(if (tags.isEmpty() && draft.isBlank()) "Пропустить" else "Готово")
+                    }
+                }
             }
         }
     }
@@ -321,20 +375,30 @@ private fun FeelButton(
 }
 
 @Composable
-internal fun TagChip(text: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun TagChip(
+    text: String,
+    on: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
     val primary = MaterialTheme.colorScheme.primary
     Box(
         modifier = modifier
             .clip(AppShapes.chip)
             .background(if (on) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
             .border(1.dp, if (on) primary else MaterialTheme.colorScheme.outline, AppShapes.chip)
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 7.dp),
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-            color = if (on) primary else MaterialTheme.colorScheme.onSurface,
+            color = when {
+                on -> primary
+                enabled -> MaterialTheme.colorScheme.onSurface
+                else -> MaterialTheme.colorScheme.onSurface.copy(alpha = .38f)
+            },
         )
     }
 }

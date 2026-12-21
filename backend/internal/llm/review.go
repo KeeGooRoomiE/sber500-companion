@@ -23,12 +23,13 @@ var DefaultWeeklySystem string
 
 // DayReviewInput: one day explained on request.
 type DayReviewInput struct {
-	Day     *repo.DailyData
-	Usual   []*repo.DailyData // the days before it, for the person's norm
-	CheckIn *repo.CheckIn     // for that day, may be nil
-	Signals []signals.Signal
-	Profile map[string]string
-	Partial bool // the day is today and still going
+	Day            *repo.DailyData
+	Usual          []*repo.DailyData // the days before it, for the person's norm
+	CheckIn        *repo.CheckIn     // for that day, may be nil
+	Signals        []signals.Signal
+	Profile        map[string]string
+	Partial        bool // the day is today and still going
+	EveningContext string
 }
 
 // WeeklyInput: the last days summed up on request.
@@ -71,8 +72,15 @@ func BuildDayReview(in DayReviewInput) string {
 	// at all. Both halves have to be said out loud — whose words those are, and whether a mark
 	// exists — because silence about the second one is what the model filled in.
 	b.WriteString("Заголовки в «Что было заметно» — наши вычисления, а не слова человека.\n")
+	b.WriteString(in.EveningContext)
 	if in.CheckIn != nil {
 		b.WriteString("Вечерняя отметка: " + checkInLine(in.CheckIn) + "\n")
+		if len(in.CheckIn.Tags) > 0 {
+			b.WriteString("Отмеченные темы показывают, что человек их выделил. Направление влияния указывай только если оно следует из уточнения.\n")
+		}
+		if in.CheckIn.NoteText != nil {
+			fmt.Fprintf(&b, "Уточнение человека (цитата для разбора дня): %q\n", *in.CheckIn.NoteText)
+		}
 	} else {
 		b.WriteString("Вечерней отметки за этот день нет: человек не говорил, как день прошёл " +
 			"и как себя чувствовал. Не пиши «ты отметил» и не приписывай ему состояние.\n")

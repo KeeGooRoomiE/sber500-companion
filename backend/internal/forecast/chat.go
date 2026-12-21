@@ -333,29 +333,31 @@ func (g *Generator) chatData(ctx context.Context, uid string, req ChatInput) (ma
 			day = local
 		}
 	}
-	until := day
-	// A dated question can retrieve an older snapshot without filling the prompt with every past day.
-	if s := explicitDate.FindString(req.Text); s != "" {
-		if v, err := time.Parse(time.DateOnly, s); err == nil && !v.After(day) {
-			until = v
-		}
+	focus := chatFocus("")
+	if req.Question == "" {
+		focus = preparedChatFocus(req.Text)
 	}
+	from, until := focus.window(day, req.Text)
 	profile, err := g.users.Profile(ctx, uid)
 	if err != nil {
 		return nil, err
 	}
-	days, err := g.daily.LastN(ctx, uid, 30, until)
+	days, err := g.daily.LastN(ctx, uid, int(until.Sub(from)/(24*time.Hour))+1, until)
 	if err != nil {
 		return nil, err
 	}
-	checks, err := g.checkin.Range(ctx, uid, until.AddDate(0, 0, -29), until)
+	checks, err := g.checkin.Range(ctx, uid, from, until)
 	if err != nil {
 		return nil, err
 	}
 	data := map[string]any{"today": day.Format(time.DateOnly), "as_of": until.Format(time.DateOnly), "profile": limited(strings.Join(llm.KnownProfileFacts(profile), "\n"), 2200)}
+	if focus != "" {
+		data["focus"] = focus
+		data["from"] = from.Format(time.DateOnly)
+	}
 	byDay := []chatDay{}
 	for i, d := range days {
-		if d.Date.Before(until.AddDate(0, 0, -29)) {
+		if d.Date.Before(from) {
 			continue
 		}
 		k := d.Date.Format(time.DateOnly)
@@ -387,7 +389,7 @@ func (g *Generator) chatData(ctx context.Context, uid string, req ChatInput) (ma
 	}
 	data["checkins"] = recorded
 	comparisonDays := days
-	for len(comparisonDays) > 0 && comparisonDays[0].Date.Before(until.AddDate(0, 0, -29)) {
+	for len(comparisonDays) > 0 && comparisonDays[0].Date.Before(from) {
 		comparisonDays = comparisonDays[1:]
 	}
 	if len(comparisonDays) > 0 && comparisonDays[len(comparisonDays)-1].Date.Equal(day) {
@@ -406,6 +408,9 @@ func (g *Generator) chatData(ctx context.Context, uid string, req ChatInput) (ma
 		}
 	}
 	data["comparisons"] = comparisons
+	if focus != "" {
+		return data, nil
+	}
 	m, err := g.morning.ForDate(ctx, uid, until)
 	if err != nil {
 		return nil, err
@@ -536,7 +541,7 @@ func (g *Generator) Chat(ctx context.Context, uid string, req ChatInput) (*ChatR
 		if err != nil {
 			return nil, err
 		}
-		if req.Source == "starter" && mode == "answer" {
+		if mode == "answer" && (req.Source == "starter" || data["focus"] == focusToday) {
 			today := data["today"].(string)
 			days := data["days"].([]chatDay)
 			var snapshot *chatDay
@@ -551,7 +556,9 @@ func (g *Generator) Chat(ctx context.Context, uid string, req ChatInput) (*ChatR
 			starterFallback = &reply
 		}
 		input["observations"] = data
-		input["history"] = recentLines(req.History)
+		if data["focus"] == nil {
+			input["history"] = recentLines(req.History)
+		}
 		input["daily_question"] = req.Question != ""
 	}
 	input["facts"] = facts

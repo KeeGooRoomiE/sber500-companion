@@ -45,6 +45,23 @@ func TestDayReviewStatesWhatTheRulesNeed(t *testing.T) {
 		}
 	})
 
+	t.Run("уточнение попадает в разбор вместе со всеми факторами", func(t *testing.T) {
+		note := "Семья помогла отвлечься"
+		got := BuildDayReview(DayReviewInput{
+			Day: markerDay(4, 205, 84),
+			CheckIn: &repo.CheckIn{
+				DayFeel:  "ok",
+				Tags:     []string{"Семья", "Общение"},
+				NoteText: &note,
+			},
+		})
+		for _, expected := range []string{"Семья, Общение", "Направление влияния", `"Семья помогла отвлечься"`} {
+			if !strings.Contains(got, expected) {
+				t.Errorf("в разборе нет %q", expected)
+			}
+		}
+	})
+
 	t.Run("короткая история названа числом и запретом", func(t *testing.T) {
 		got := BuildDayReview(DayReviewInput{
 			Day:   markerDay(4, 240, 66),

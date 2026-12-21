@@ -10,10 +10,13 @@ import androidx.core.app.NotificationManagerCompat
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import ru.keegoo.companion.analytics.Events
+import ru.keegoo.companion.data.collector.UsageStatsCollector
 import ru.keegoo.companion.data.prefs.claimDailyEvent
 import ru.keegoo.companion.data.prefs.saveCheckIn
+import ru.keegoo.companion.data.prefs.todayCheckIn
 import ru.keegoo.companion.data.repository.CompanionRepository
 import ru.keegoo.companion.domain.model.DayFeel
 import ru.keegoo.companion.work.ReviewNotificationWorker
@@ -26,6 +29,7 @@ import dagger.hilt.components.SingletonComponent
 @InstallIn(SingletonComponent::class)
 interface CheckInEntryPoint {
     fun repository(): CompanionRepository
+    fun usageStats(): UsageStatsCollector
 }
 
 class CheckInReceiver : BroadcastReceiver() {
@@ -59,8 +63,10 @@ class CheckInReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 // Local first: Home shows the check-in as done even without a backend
-                context.saveCheckIn(feel, emptySet())
-                repo.postCheckIn(checkInDay(), feel)
+                val saved = context.todayCheckIn().first()
+                val tags = saved?.tags.orEmpty()
+                context.saveCheckIn(feel, tags, saved?.note)
+                repo.postCheckIn(checkInDay(), feel, tags.sorted(), saved?.note)
                 if (context.claimDailyEvent("checkin_done")) Events.checkInDone("notification")
             } finally {
                 // The «разбор дня» follows the check-in; the LLM call is too slow for a

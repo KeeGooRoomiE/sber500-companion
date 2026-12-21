@@ -21,6 +21,8 @@ type MorningMessage struct {
 	PromptVersion    int
 	Attempts         int // LLM attempts for this day (placeholder rows have Message == "")
 	LastAttemptAt    time.Time
+	Observation      *MorningObservation
+	Continuation     *EveningContinuation
 }
 
 type MorningRepo struct{ db *pgxpool.Pool }
@@ -71,13 +73,13 @@ func (r *MorningRepo) ForDate(ctx context.Context, userID string, date time.Time
 	m := &MorningMessage{}
 	err := r.db.QueryRow(ctx, `
 		SELECT user_id, date, message, sent_at, prompt_tokens, completion_tokens, latency_ms, model,
-		       attempts, last_attempt_at
+		       attempts, last_attempt_at, morning_observation, evening_continuation
 		FROM morning_messages
 		WHERE user_id = $1 AND date = $2
 	`, userID, date).Scan(
 		&m.UserID, &m.Date, &m.Message, &m.SentAt,
 		&m.PromptTokens, &m.CompletionTokens, &m.LatencyMs, &m.Model,
-		&m.Attempts, &m.LastAttemptAt,
+		&m.Attempts, &m.LastAttemptAt, &m.Observation, &m.Continuation,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -159,7 +161,7 @@ func (r *MorningRepo) HabitualOpenMinutes(ctx context.Context, tz string, days i
 // History returns the user's delivered morning messages, newest first.
 func (r *MorningRepo) History(ctx context.Context, userID string, limit int) ([]MorningMessage, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT date, message FROM morning_messages
+		SELECT date, message, morning_observation FROM morning_messages
 		WHERE user_id = $1 AND message <> ''
 		ORDER BY date DESC LIMIT $2
 	`, userID, limit)
@@ -170,7 +172,7 @@ func (r *MorningRepo) History(ctx context.Context, userID string, limit int) ([]
 	var out []MorningMessage
 	for rows.Next() {
 		m := MorningMessage{UserID: userID}
-		if err := rows.Scan(&m.Date, &m.Message); err != nil {
+		if err := rows.Scan(&m.Date, &m.Message, &m.Observation); err != nil {
 			return nil, err
 		}
 		out = append(out, m)

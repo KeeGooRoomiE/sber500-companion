@@ -1,5 +1,9 @@
 package ru.keegoo.companion.data.api.model
 
+import java.time.LocalTime
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+
 import com.google.gson.annotations.SerializedName
 
 /** Newest released APK — the app compares it with its own version (in-app update prompt). */
@@ -51,6 +55,9 @@ data class PassiveDataRequest(
     // server cannot tell what «07:00» means: most people here are hours ahead of Moscow, and
     // the morning text was being written after their morning had started.
     val timezone: String? = null,
+    @SerializedName("captured_at") val capturedAt: String? = null,
+    @SerializedName("context_question") val contextQuestion: Boolean = false,
+    @SerializedName("question_push") val questionPush: Boolean = false,
 )
 
 data class AppUsageDto(
@@ -74,6 +81,39 @@ data class MorningMessageResponse(
     /** Follow-up chips the server will answer for this insight. */
     val followups: List<FollowupQuestionDto>? = null,
 )
+
+data class ReminderSnapshot(
+    @SerializedName("captured_at") val capturedAt: String,
+    val timezone: String,
+    @SerializedName("first_unlock") val firstUnlock: String?,
+    @SerializedName("hourly_screen") val hourlyScreen: List<Int>? = null,
+) {
+    constructor(captured: ZonedDateTime, firstUnlock: LocalTime?, hourlyScreen: List<Int>? = null) : this(
+        capturedAt = captured.toInstant().toString(),
+        timezone = captured.zone.id,
+        firstUnlock = firstUnlock?.format(timeFormat),
+        hourlyScreen = hourlyScreen,
+    )
+
+    private companion object {
+        val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
+    }
+}
+
+data class EveningReminderResponse(val text: String? = null, val skip: Boolean = false)
+
+data class ContextQuestionDto(
+    @SerializedName("question_id") val id: String,
+    val date: String,
+    val text: String,
+    val status: String,
+)
+
+data class ContextQuestionResponse(val question: ContextQuestionDto? = null)
+
+data class ContextAnswerRequest(@SerializedName("request_id") val requestId: String, val text: String)
+
+data class ContextAnswerResponse(val accepted: Boolean)
 
 /** One thing that stood out yesterday, computed on the server from the data (evidence for the forecast). */
 data class SignalDto(val key: String, val title: String, val detail: String, val positive: Boolean = false)

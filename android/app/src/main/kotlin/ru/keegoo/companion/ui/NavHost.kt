@@ -1,6 +1,7 @@
 package ru.keegoo.companion.ui
 
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
@@ -24,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.launch
 import ru.keegoo.companion.BuildConfig
@@ -43,13 +45,14 @@ private const val ROUTE_ONBOARDING = "onboarding"
 private const val ROUTE_HOME = "home"
 private const val ROUTE_PROFILE = "profile"
 private const val ROUTE_CHAT = "chat"
-private const val CHAT_QUESTION = "chat_question"
+private const val CONTEXT_QUESTION_ARG = "questionId"
+private const val ROUTE_CONTEXT_QUESTION = "chat/question/{$CONTEXT_QUESTION_ARG}"
 
 // One backdrop and one SharedTransitionLayout above NavHost: the background never
 // restarts between screens, and the orb / hero card can fly from one screen to the other.
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun CompanionNavHost() {
+fun CompanionNavHost(pendingContextQuestion: String? = null, onContextQuestionOpened: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val backdrop = remember { BackdropState() }
@@ -66,6 +69,14 @@ fun CompanionNavHost() {
             val start = onboarded
             if (start != null) {
                 val navController = rememberNavController()
+                val destination by navController.currentBackStackEntryAsState()
+                val canOpenQuestion = destination?.destination?.route?.let { it != ROUTE_ONBOARDING } == true
+                LaunchedEffect(canOpenQuestion, pendingContextQuestion) {
+                    if (canOpenQuestion && pendingContextQuestion != null) {
+                        navController.openContextQuestion(pendingContextQuestion, ChatEntryPoint.ContextQuestionPush)
+                        onContextQuestionOpened()
+                    }
+                }
                 DisposableEffect(navController) {
                     val listener = androidx.navigation.NavController.OnDestinationChangedListener { _, dest, _ ->
                         dest.route?.let(Events::screenView)
@@ -105,8 +116,8 @@ fun CompanionNavHost() {
                                     }
                                 },
                                 onOpenChat = { question ->
-                                    val point = if (question == null) ChatEntryPoint.HomeButton else ChatEntryPoint.HomeDailyQuestion
-                                    navController.openChat(entry, point, question)
+                                    if (question == null) navController.openChat(entry, ChatEntryPoint.HomeButton)
+                                    else if (entry.settled()) navController.openContextQuestion(question, ChatEntryPoint.HomeDailyQuestion)
                                 },
                             )
                         }
@@ -119,13 +130,20 @@ fun CompanionNavHost() {
                             )
                         }
                         composable(ROUTE_CHAT) { entry ->
-                            val origin = navController.previousBackStackEntry
-                            val question = origin?.savedStateHandle?.get<String>(CHAT_QUESTION)
                             ChatScreen(
                                 sharedScope = this@SharedTransitionLayout,
                                 animatedScope = this@composable,
-                                entry = if (question == null) "starter" else "daily",
-                                dailyQuestion = question,
+                                entry = "starter",
+                                dailyQuestion = null,
+                                onBack = { if (entry.settled()) navController.popBackStack() },
+                            )
+                        }
+                        composable(ROUTE_CONTEXT_QUESTION) { entry ->
+                            ChatScreen(
+                                sharedScope = this@SharedTransitionLayout,
+                                animatedScope = this@composable,
+                                entry = "context_question",
+                                dailyQuestion = entry.arguments?.getString(CONTEXT_QUESTION_ARG),
                                 onBack = { if (entry.settled()) navController.popBackStack() },
                             )
                         }
@@ -140,10 +158,15 @@ fun CompanionNavHost() {
     }
 }
 
-private fun NavHostController.openChat(entry: NavBackStackEntry, point: ChatEntryPoint, question: String? = null) {
+private fun NavHostController.openChat(entry: NavBackStackEntry, point: ChatEntryPoint) {
     if (!entry.settled()) return
-    entry.savedStateHandle[CHAT_QUESTION] = question
     navigate(ROUTE_CHAT) { launchSingleTop = true }
+    Events.chatOpen(point)
+}
+
+private fun NavHostController.openContextQuestion(id: String, point: ChatEntryPoint) {
+    if (currentBackStackEntry?.arguments?.getString(CONTEXT_QUESTION_ARG) == id) return
+    navigate("chat/question/$id")
     Events.chatOpen(point)
 }
 

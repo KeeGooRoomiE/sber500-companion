@@ -7,34 +7,42 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.util.Log
+import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
-import ru.keegoo.companion.data.collector.firstUnlockBetween
+import ru.keegoo.companion.data.api.model.ReminderSnapshot
 import ru.keegoo.companion.data.collector.hasUsageAccess
-import ru.keegoo.companion.data.prefs.ActivityMarker
 import ru.keegoo.companion.data.prefs.ReminderConfig
+import ru.keegoo.companion.data.prefs.claimDailyEvent
 import ru.keegoo.companion.data.prefs.isMorningDeliveredToday
 import ru.keegoo.companion.data.prefs.isOnboarded
 import ru.keegoo.companion.data.prefs.markMorningDelivered
+import ru.keegoo.companion.data.prefs.migrateReminderModes
 import ru.keegoo.companion.data.prefs.profileAnswersNow
+import ru.keegoo.companion.data.prefs.reminderHabitHistory
 import ru.keegoo.companion.data.prefs.todayCheckIn
 import ru.keegoo.companion.work.DailyCollectWorker
-import ru.keegoo.companion.domain.profile.DefaultEveningTime
-import ru.keegoo.companion.domain.profile.DefaultMorningTime
-import ru.keegoo.companion.domain.profile.ProfileIds
-import ru.keegoo.companion.domain.profile.parseTime
+import ru.keegoo.companion.work.ReminderHabitWorker
+import ru.keegoo.companion.domain.profile.ReminderDayPeaks
+import ru.keegoo.companion.domain.profile.ReminderMode
+import ru.keegoo.companion.domain.profile.ReminderPeriod
+import ru.keegoo.companion.domain.profile.ReminderPreference
+import ru.keegoo.companion.domain.profile.preference
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.LocalTime
 import java.time.ZoneId
+import java.time.ZonedDateTime
 
 private const val TAG = "Reminders"
 
 /** How long the alarm path waits for the server before falling back to the local forecast. */
 private const val SERVER_TEXT_BUDGET_MS = 7_000L
+private const val EVENING_TEXT_BUDGET_MS = 5_000L
 
 enum class ReminderKind { Morning, Evening, Midday }
 
@@ -51,36 +59,40 @@ enum class ReminderKind { Morning, Evening, Midday }
  * inexact variant still pierces Doze, just with looser timing, so the feature degrades instead
  * of disappearing.
  *
- * Morning, by default: «Когда возьму телефон». Nothing subscribes to unlocks — that needs a
- * live process, i.e. a foreground service and a permanent notification. Instead the alarm wakes
- * up, reads the unlock history UsageStats already keeps, and either posts the forecast or
- * re-arms 15 minutes later. A fixed time (07:40 etc.) is still an option and the fallback
- * without usage access.
+ * The alarm only reads the cached activity peaks. WorkManager updates them outside the deadline
+ * of the receiver. Exact mode and the fallback use the saved anchor.
  *
  * Alarms do not survive a reboot the way WorkManager does, so [BootReceiver] re-arms them.
  */
 object NotificationScheduler {
-
-    /** Earlier unlocks are night-time, not the start of the day. */
-    private val WATCH_FROM: LocalTime = LocalTime.of(5, 0)
-    /** No unlock by 13:00 — the morning has passed, a forecast now would be odd. */
-    private val WATCH_UNTIL: LocalTime = LocalTime.of(13, 0)
-    /** How often to look for the first unlock. Matches Doze's own minimum for idle alarms. */
-    private const val WATCH_STEP_MIN = 15L
+    private val scheduling = Mutex()
 
     const val ACTION_REMIND = "ru.keegoo.companion.ACTION_REMIND"
     const val EXTRA_KIND = "kind"
 
     /** Called on app start and after boot: (re-)arms both reminders. */
     suspend fun ensureScheduled(context: Context) {
-        val answers = context.profileAnswersNow()
-        applyMorning(context, answers[ProfileIds.MORNING_TIME])
-        schedule(context, ReminderKind.Evening, parseTime(answers[ProfileIds.EVENING_TIME]) ?: ReminderConfig.eveningDefault(context))
+        context.migrateReminderModes()
+        scheduleReminders(context)
         scheduleMidday(context)
+        enqueueHabitRefresh(context)
+    }
+
+    internal suspend fun scheduleReminders(context: Context, previousPeaks: List<ReminderDayPeaks>? = null) {
+        planAndSchedule(context, ReminderKind.Morning, ReminderPeriod.Morning, previousPeaks = previousPeaks)
+        planAndSchedule(context, ReminderKind.Evening, ReminderPeriod.Evening, previousPeaks = previousPeaks)
+    }
+
+    internal suspend fun enqueueHabitRefresh(context: Context) {
+        if (!context.hasUsageAccess()) return
+        val answers = context.profileAnswersNow()
+        if (ReminderPeriod.entries.any { it.preference(answers).mode == ReminderMode.Habit }) {
+            ReminderHabitWorker.enqueue(context)
+        }
     }
 
     /**
-     * Arms the midday notification for its next moment, or disarms it when the config turns it
+     * Arms the midday collection for its next moment, or disarms it when the config turns it
      * off. The moment is deterministic per day and install, so calling this on every app start
      * lands on the same minute instead of pushing the alarm around.
      */
@@ -104,30 +116,6 @@ object NotificationScheduler {
         return tomorrow.atTime(MiddayPlan.timeFor(tomorrow, cfg.centerMin, cfg.deltaMin, salt))
     }
 
-    /**
-     * Morning mode from the profile answer: at the first unlock (default) or at a fixed time.
-     *
-     * In watch mode this deliberately does not jump to tomorrow when the morning is still
-     * going: an alarm firing starts the process, so Application.onCreate — and this — race
-     * with the receiver that is handling that very alarm. Arming "look again shortly" makes
-     * both outcomes the same, instead of one of them cancelling today's watch.
-     */
-    fun applyMorning(context: Context, answer: String?) {
-        parseTime(answer)?.let { return schedule(context, ReminderKind.Morning, it) }
-        val now = LocalDateTime.now()
-        val next = when {
-            now.toLocalTime() < WATCH_FROM -> now.toLocalDate().atTime(WATCH_FROM)
-            now.toLocalTime() <= WATCH_UNTIL -> now.plusMinutes(WATCH_STEP_MIN)
-            else -> tomorrowAt(WATCH_FROM)
-        }
-        scheduleAt(context, ReminderKind.Morning, next)
-    }
-
-    /** Called when the person picks a new time in the profile. */
-    fun reschedule(context: Context, kind: ReminderKind, time: LocalTime) {
-        schedule(context, kind, time)
-    }
-
     private fun pendingIntent(context: Context, kind: ReminderKind): PendingIntent =
         PendingIntent.getBroadcast(
             context, kind.ordinal,
@@ -138,12 +126,38 @@ object NotificationScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-    /** Arms [kind] for the next occurrence of [time] (today if it is still ahead). */
-    private fun schedule(context: Context, kind: ReminderKind, time: LocalTime) {
-        val now = LocalDateTime.now()
-        var next = now.toLocalDate().atTime(time)
-        if (!next.isAfter(now)) next = next.plusDays(1)
-        scheduleAt(context, kind, next)
+    private fun cancel(context: Context, kind: ReminderKind) {
+        context.getSystemService(AlarmManager::class.java)?.cancel(pendingIntent(context, kind))
+    }
+
+    internal suspend fun preference(context: Context, period: ReminderPeriod): ReminderPreference =
+        period.preference(
+            context.profileAnswersNow(),
+            if (period == ReminderPeriod.Evening) ReminderConfig.eveningDefault(context) else period.defaultTime,
+        )
+
+    internal suspend fun planAndSchedule(
+        context: Context,
+        kind: ReminderKind,
+        period: ReminderPeriod,
+        fromAlarm: Boolean = false,
+        previousPeaks: List<ReminderDayPeaks>? = null,
+    ): Boolean = scheduling.withLock {
+        val settings = preference(context, period)
+        if (settings.mode == ReminderMode.Off) {
+            cancel(context, kind)
+            return@withLock false
+        }
+        val zone = ZoneId.systemDefault()
+        val peaks = if (settings.mode == ReminderMode.Habit && context.hasUsageAccess()) {
+            val stored = context.reminderHabitHistory()
+            stored.peaks.takeIf { stored.zone == zone.id }.orEmpty()
+        } else emptyList()
+        val delivered = if (period == ReminderPeriod.Morning) context.isMorningDeliveredToday()
+            else context.todayCheckIn().first() != null
+        val plan = planReminder(LocalDateTime.now(zone), period, settings, peaks, delivered, fromAlarm, previousPeaks)
+        plan.next?.let { scheduleAt(context, kind, it) }
+        plan.post
     }
 
     /** Arms [kind] for an exact moment. */
@@ -165,73 +179,25 @@ object NotificationScheduler {
         Log.d(TAG, "armed $kind for $at (exact=$exact)")
     }
 
-    /** What the morning alarm should do now: when to wake next, and whether to post. */
-    internal data class MorningPlan(val next: LocalDateTime, val post: Boolean)
-
-    /**
-     * Decides the morning alarm's next move using only on-device data.
-     *
-     * Deliberately does no network: the caller arms [MorningPlan.next] before posting, so a slow
-     * request cannot cost the chain its next alarm (see [ReminderReceiver]).
-     */
-    internal suspend fun planMorning(context: Context): MorningPlan {
-        val now = LocalDateTime.now()
-        val answers = context.profileAnswersNow()
-        val fixed = parseTime(answers[ProfileIds.MORNING_TIME])
-
-        // Already seen today, in the app or from a push: nothing to do until tomorrow.
-        if (context.isMorningDeliveredToday()) {
-            return MorningPlan(tomorrowAt(fixed ?: WATCH_FROM), post = false)
-        }
-        if (fixed != null) {
-            return MorningPlan(tomorrowAt(fixed), post = true)
-        }
-
-        // Watch mode. Without usage access there is no unlock to see, so behave like a fixed time.
-        if (!context.hasUsageAccess()) {
-            return if (now.toLocalTime() >= DefaultMorningTime) {
-                MorningPlan(tomorrowAt(WATCH_FROM), post = true)
-            } else {
-                MorningPlan(now.toLocalDate().atTime(DefaultMorningTime), post = false)
-            }
-        }
-        if (now.toLocalTime() < WATCH_FROM) {
-            return MorningPlan(now.toLocalDate().atTime(WATCH_FROM), post = false)
-        }
-        if (now.toLocalTime() > WATCH_UNTIL) {
-            return MorningPlan(tomorrowAt(WATCH_FROM), post = false)
-        }
-
-        val from = now.toLocalDate().atTime(WATCH_FROM).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        if (context.firstUnlockBetween(from, System.currentTimeMillis()) != null) {
-            return MorningPlan(tomorrowAt(WATCH_FROM), post = true)
-        }
-        // Not up yet — look again shortly, unless that would run past the morning.
-        val nextLook = now.plusMinutes(WATCH_STEP_MIN)
-        val next = if (nextLook.toLocalTime() > WATCH_UNTIL) tomorrowAt(WATCH_FROM) else nextLook
-        return MorningPlan(next, post = false)
-    }
-
-    private fun tomorrowAt(time: LocalTime): LocalDateTime =
-        LocalDate.now().plusDays(1).atTime(time)
-
-    internal suspend fun nextEvening(context: Context): LocalDateTime {
-        val answers = context.profileAnswersNow()
-        return tomorrowAt(parseTime(answers[ProfileIds.EVENING_TIME]) ?: ReminderConfig.eveningDefault(context))
-    }
 }
 
 /** The morning forecast as a notification: the server text if ready, a local copy otherwise. */
 suspend fun postMorningForecast(context: Context) {
-    val repo = dagger.hilt.android.EntryPointAccessors
+    val date = LocalDate.now()
+    val settings = NotificationScheduler.preference(context, ReminderPeriod.Morning)
+    if (settings.mode == ReminderMode.Off) return
+    val entryPoint = EntryPointAccessors
         .fromApplication(context.applicationContext, CheckInEntryPoint::class.java)
-        .repository()
     // A BroadcastReceiver gets roughly ten seconds, while the API client allows 15 s to connect
     // and 30 s to read. Waiting the full time risks the process dying with nothing shown, so the
     // server text gets a short window and the local forecast goes out if it misses it.
     val morning = withTimeoutOrNull(SERVER_TEXT_BUDGET_MS) {
-        repo.getMorning().getOrNull()?.takeIf { it.message.isNotBlank() }
+        val snapshot = entryPoint.collectReminderSnapshot(includeHourly = false)
+        entryPoint.repository().getMorning(snapshot, background = true).getOrNull()?.takeIf { it.message.isNotBlank() }
     }
+    if (LocalDate.now() != date || context.isMorningDeliveredToday() ||
+        NotificationScheduler.preference(context, ReminderPeriod.Morning) != settings
+    ) return
     if (morning == null) {
         showMorningNotification(context)
     } else {
@@ -245,23 +211,34 @@ suspend fun postMorningForecast(context: Context) {
     context.markMorningDelivered()
 }
 
-/**
- * The midday notification: the server's «how the day is going» when it arrives within the
- * budget, otherwise a neutral local line. The request says it comes from an alarm, so the
- * server logs the model call as background work, not as the person asking.
- */
-suspend fun postMiddayNotification(context: Context) {
-    val repo = dagger.hilt.android.EntryPointAccessors
-        .fromApplication(context.applicationContext, CheckInEntryPoint::class.java)
-        .repository()
-    val serverText = withTimeoutOrNull(SERVER_TEXT_BUDGET_MS) {
-        repo.insight("midday", background = true)
-            .getOrNull()
-            ?.text
-            ?.takeIf { it.isNotBlank() }
-            ?.let { NotificationCopy("Как идёт день?", it) }
+private fun CheckInEntryPoint.collectReminderSnapshot(includeHourly: Boolean): ReminderSnapshot? {
+    val zone = ZoneId.systemDefault()
+    val captured = ZonedDateTime.now(zone)
+    val start = captured.toLocalDate().atStartOfDay(zone).toInstant()
+    val usage = runCatching { usageStats().collect(start.toEpochMilli(), captured.toInstant().toEpochMilli()) }
+        .getOrNull() ?: return null
+    return ReminderSnapshot(
+        captured = captured,
+        firstUnlock = usage.firstUnlock,
+        hourlyScreen = usage.screenMinutesByHour.takeIf { includeHourly && it.size == 24 },
+    )
+}
+
+private suspend fun postEveningCheckIn(context: Context) {
+    val date = LocalDate.now()
+    val settings = NotificationScheduler.preference(context, ReminderPeriod.Evening)
+    if (settings.mode == ReminderMode.Off || context.todayCheckIn().first() != null) return
+    val entryPoint = EntryPointAccessors.fromApplication(context, CheckInEntryPoint::class.java)
+    val response = withTimeoutOrNull(EVENING_TEXT_BUDGET_MS) {
+        val snapshot = entryPoint.collectReminderSnapshot(includeHourly = true) ?: return@withTimeoutOrNull null
+        entryPoint.repository().eveningReminder(snapshot).getOrNull()
     }
-    showMiddayNotification(context, serverText ?: middayCopyFor(context))
+    if (LocalDate.now() != date || response?.skip == true || context.todayCheckIn().first() != null ||
+        NotificationScheduler.preference(context, ReminderPeriod.Evening) != settings
+    ) return
+    if (context.claimDailyEvent("evening_reminder")) {
+        showCheckinNotification(context, continuation = response?.text?.takeIf { it.isNotBlank() })
+    }
 }
 
 /** Fires the reminder and immediately arms the next one — an alarm is a one-shot. */
@@ -282,11 +259,9 @@ class ReminderReceiver : BroadcastReceiver() {
                 // the app is opened or the phone reboots.
                 when (kind) {
                     ReminderKind.Morning -> {
-                        val plan = NotificationScheduler.planMorning(app)
-                        NotificationScheduler.scheduleAt(app, kind, plan.next)
-                        if (plan.post) {
-                            // Catch-up upload: only on the day's single posting alarm, not on
-                            // every 15-minute watch step.
+                        val post = NotificationScheduler.planAndSchedule(app, kind, ReminderPeriod.Morning, fromAlarm = true)
+                        NotificationScheduler.enqueueHabitRefresh(app)
+                        if (post && app.claimDailyEvent("morning_reminder")) {
                             DailyCollectWorker.enqueueOnce(app)
                             postMorningForecast(app)
                         }
@@ -296,21 +271,17 @@ class ReminderReceiver : BroadcastReceiver() {
                         NotificationScheduler.scheduleAt(
                             app, kind, NotificationScheduler.nextMiddayAfter(app, LocalDateTime.now()),
                         )
-                        val skip = MiddayPlan.skipReason(
-                            enabled = ReminderConfig.midday(app).enabled,
-                            onboarded = app.isOnboarded(),
-                            activeToday = ActivityMarker.wasActiveToday(app),
-                        )
-                        if (skip == null) postMiddayNotification(app)
-                        else Log.d(TAG, "midday skipped: $skip")
+                        if (ReminderConfig.midday(app).enabled && app.isOnboarded()) {
+                            DailyCollectWorker.enqueueOnce(app)
+                        }
                     }
                     ReminderKind.Evening -> {
-                        NotificationScheduler.scheduleAt(app, kind, NotificationScheduler.nextEvening(app))
+                        val post = NotificationScheduler.planAndSchedule(app, kind, ReminderPeriod.Evening, fromAlarm = true)
+                        NotificationScheduler.enqueueHabitRefresh(app)
                         // Today's data goes up now, so tomorrow's forecast has something to be
                         // built from — the periodic collector cannot be relied on for that.
                         DailyCollectWorker.enqueueOnce(app)
-                        // Already answered today, in the app or from the notification.
-                        if (app.todayCheckIn().first() == null) showCheckinNotification(app)
+                        if (post) postEveningCheckIn(app)
                     }
                 }
             } catch (e: Exception) {
@@ -322,10 +293,14 @@ class ReminderReceiver : BroadcastReceiver() {
     }
 }
 
-/** Alarms are dropped on reboot — WorkManager used to persist them, AlarmManager does not. */
+/** Keep local wall-clock reminders after reboot, updates and clock changes. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        when (intent.action) {
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> Unit
+            else -> return
+        }
         val app = context.applicationContext
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {

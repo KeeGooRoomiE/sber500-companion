@@ -39,9 +39,13 @@ func DaySignals(days []*repo.DailyData, profile map[string]string) []signals.Sig
 
 // DayReviewPrompt builds the user prompt for «Разбор дня»; days end with the reviewed day.
 func DayReviewPrompt(days []*repo.DailyData, sig []signals.Signal, checkin *repo.CheckIn, profile map[string]string, partial bool) string {
+	return dayReviewPrompt(days, sig, checkin, profile, partial, "")
+}
+
+func dayReviewPrompt(days []*repo.DailyData, sig []signals.Signal, checkin *repo.CheckIn, profile map[string]string, partial bool, evening string) string {
 	return llm.BuildDayReview(llm.DayReviewInput{
 		Day: days[len(days)-1], Usual: days[:len(days)-1], CheckIn: checkin,
-		Signals: sig, Profile: profile, Partial: partial,
+		Signals: sig, Profile: profile, Partial: partial, EveningContext: evening,
 	})
 }
 
@@ -54,7 +58,7 @@ func WeeklyPrompt(days []*repo.DailyData, checkins map[string]*repo.CheckIn, pro
 	return llm.BuildWeekly(llm.WeeklyInput{Days: days, CheckIns: checkins, Signals: perDay, Profile: profile})
 }
 
-// DayReview explains one day on request (cached; today's is refreshed at most hourly).
+// DayReview explains one day on request. The cache also tracks edits to the day's check-in.
 func (g *Generator) DayReview(ctx context.Context, userID string, date time.Time) (*repo.Review, []signals.Signal, error) {
 	today := clock.Today()
 	if date.After(today) || date.Before(today.AddDate(0, 0, -reviewMaxBack)) {
@@ -80,17 +84,37 @@ func (g *Generator) DayReview(ctx context.Context, userID string, date time.Time
 	if err != nil {
 		return nil, nil, err
 	}
-	if cached != nil && (date.Before(today) || time.Since(cached.CreatedAt) < todayRefresh) {
-		return cached, sig, nil
-	}
-
 	checkins, err := g.checkin.Range(ctx, userID, date, date)
 	if err != nil {
 		return nil, nil, err
 	}
-	user := DayReviewPrompt(days, sig, checkins[date.Format("2006-01-02")], profile, date.Equal(today))
+	checkIn := checkins[date.Format("2006-01-02")]
+	var revision int64
+	if checkIn != nil {
+		revision = checkIn.Revision
+	}
+	morning, err := g.morning.ForDate(ctx, userID, date)
+	if err != nil {
+		return nil, nil, err
+	}
+	evening := eveningReviewContext(morning)
+	answer, err := g.questions.AnswerForDate(ctx, userID, date)
+	if err != nil {
+		return nil, nil, err
+	}
+	sources := reviewSources{checkInRevision: revision, eveningContinuationUsed: evening != ""}
+	if answer != nil {
+		sources.contextAnswerID = answer.ID
+	}
+	if cached != nil && cached.CheckInRevision == revision && cached.EveningContinuationUsed == (evening != "") &&
+		cached.ContextAnswerID == sources.contextAnswerID &&
+		(date.Before(today) || time.Since(cached.CreatedAt) < todayRefresh) {
+		return cached, sig, nil
+	}
+
+	user := dayReviewPrompt(days, sig, checkIn, profile, date.Equal(today), evening+contextAnswerForReview(answer))
 	user += g.chatMemoryContext(ctx, userID)
-	rv, err := g.complete(ctx, userID, prompts.DayReviewSystem, analytics.ComponentLLMDay, analytics.TriggerUserAction, "day", date, user, DayReviewLimits)
+	rv, err := g.complete(ctx, userID, prompts.DayReviewSystem, analytics.ComponentLLMDay, analytics.TriggerUserAction, "day", date, user, DayReviewLimits, sources)
 	return rv, sig, err
 }
 
@@ -119,12 +143,18 @@ func (g *Generator) WeeklyReview(ctx context.Context, userID string) (*repo.Revi
 		return nil, err
 	}
 	user := WeeklyPrompt(days, checkins, profile)
-	return g.complete(ctx, userID, prompts.WeeklySystem, analytics.ComponentLLMWeekly, analytics.TriggerUserAction, "week", today, user, WeeklyLimits)
+	return g.complete(ctx, userID, prompts.WeeklySystem, analytics.ComponentLLMWeekly, analytics.TriggerUserAction, "week", today, user, WeeklyLimits, reviewSources{})
+}
+
+type reviewSources struct {
+	checkInRevision         int64
+	eveningContinuationUsed bool
+	contextAnswerID         int64
 }
 
 // complete runs one on-demand LLM text: budget → prompt → call → safety → log → save.
 func (g *Generator) complete(ctx context.Context, userID, promptName string, component analytics.Component,
-	trigger analytics.Trigger, kind string, date time.Time, user string, lim Limits) (*repo.Review, error) {
+	trigger analytics.Trigger, kind string, date time.Time, user string, lim Limits, sources reviewSources) (*repo.Review, error) {
 	if ok, err := g.withinBudget(ctx); err != nil {
 		return nil, err
 	} else if !ok {
@@ -170,7 +200,8 @@ func (g *Generator) complete(ctx context.Context, userID, promptName string, com
 	rv := &repo.Review{
 		UserID: userID, Kind: kind, Date: date, Text: res.Message,
 		PromptTokens: res.PromptTokens, CompletionTokens: res.CompletionTokens, LatencyMs: res.LatencyMs,
-		Model: res.Model, PromptVersion: version, CreatedAt: time.Now(),
+		Model: res.Model, PromptVersion: version, CreatedAt: time.Now(), CheckInRevision: sources.checkInRevision,
+		EveningContinuationUsed: sources.eveningContinuationUsed, ContextAnswerID: sources.contextAnswerID,
 	}
 	if err := g.reviews.Save(ctx, rv); err != nil {
 		return nil, err

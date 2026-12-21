@@ -10,7 +10,9 @@ import ru.keegoo.companion.data.collector.appLabel
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -41,6 +43,8 @@ data class TodayData(
     val weekSleep: List<Int?>,
     /** Today's screen minutes per hour (24 values) for the day timeline; null without usage access. */
     val hourlyScreen: List<Int>? = null,
+    val firstUnlock: LocalTime? = null,
+    val usageCapturedAt: ZonedDateTime? = null,
 )
 
 private const val PAST_DAYS = 6
@@ -53,7 +57,8 @@ class TodayRepository @Inject constructor(
 ) {
     suspend fun load(): TodayData = withContext(Dispatchers.IO) {
         val zone = ZoneId.systemDefault()
-        val now = LocalDateTime.now()
+        val captured = ZonedDateTime.now(zone)
+        val now = captured.toLocalDateTime()
         val today = now.toLocalDate()
         val sinceMidnight = Duration.between(today.atStartOfDay(), now)
         fun LocalDateTime.ms() = atZone(zone).toInstant().toEpochMilli()
@@ -61,7 +66,7 @@ class TodayRepository @Inject constructor(
         val hasAccess = usage.hasPermission()
 
         // Today so far
-        val todayUsage = if (hasAccess) usage.collect(today.atStartOfDay().ms(), now.ms()) else null
+        val todayUsage = if (hasAccess) usage.collect(today.atStartOfDay().ms(), captured.toInstant().toEpochMilli()) else null
 
         // Previous days: full day (for the week chart) and up to the same clock time (for "usual")
         val pastDays = (PAST_DAYS downTo 1).map { today.minusDays(it.toLong()) }
@@ -105,6 +110,8 @@ class TodayRepository @Inject constructor(
             weekUnlocks = pastFull.map { it?.unlocks } + todayUsage?.unlocks,
             weekSleep = sleepByNight.map { it?.first },
             hourlyScreen = todayUsage?.screenMinutesByHour?.takeIf { it.size == 24 },
+            firstUnlock = todayUsage?.firstUnlock,
+            usageCapturedAt = captured.takeIf { todayUsage != null },
         )
     }
 

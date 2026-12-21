@@ -20,6 +20,7 @@ type Handler struct {
 	daily     *repo.DailyRepo
 	checkin   *repo.CheckInRepo
 	morning   *repo.MorningRepo
+	questions *repo.ContextQuestionRepo
 	activity  *repo.ActivityRepo
 	feedback  *repo.FeedbackRepo
 	generator *forecast.Generator
@@ -80,7 +81,7 @@ func (h *Handler) PassiveData(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if err := h.daily.Upsert(r.Context(), &repo.DailyData{
+	day := &repo.DailyData{
 		UserID:         uid,
 		Date:           date,
 		SleepMin:       req.SleepMin,
@@ -96,7 +97,8 @@ func (h *Handler) PassiveData(w http.ResponseWriter, r *http.Request) {
 		HourlyUnlocks:  hours24(req.HourlyUnlocks),
 		HourlyScreen:   hours24(req.HourlyScreen),
 		HourlySteps:    hours24(req.HourlySteps),
-	}); err != nil {
+	}
+	if err := h.daily.Upsert(r.Context(), day); err != nil {
 		slog.Error("daily upsert", "err", err)
 		writeError(w, http.StatusInternalServerError, "db error")
 		return
@@ -111,6 +113,16 @@ func (h *Handler) PassiveData(w http.ResponseWriter, r *http.Request) {
 		UserVisible: false,
 		Result:      "ok",
 	})
+
+	if req.ContextQuestion {
+		now := time.Now()
+		snapshot := reminderSnapshot{CapturedAt: req.CapturedAt, Timezone: req.Timezone}
+		if local, ok := snapshot.localTime(now); ok && date.Equal(localCalendarDate(local)) {
+			if err := h.generator.ConsiderContextQuestion(r.Context(), day, local, now.In(local.Location()), req.QuestionPush); err != nil {
+				slog.Warn("context question evaluation failed", "err", err)
+			}
+		}
+	}
 
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -180,12 +192,17 @@ func (h *Handler) Checkin(w http.ResponseWriter, r *http.Request) {
 // MorningMessage returns today's message: pre-generated at night, or generated now if the
 // night run missed this user. 404 when there's no data yet or the daily LLM cap is reached.
 func (h *Handler) MorningMessage(w http.ResponseWriter, r *http.Request) {
+	h.serveMorning(w, r, clock.Today(), analytics.TriggerUserAction, time.Time{}, nil)
+}
+
+func (h *Handler) serveMorning(w http.ResponseWriter, r *http.Request, today time.Time, trigger analytics.Trigger, local time.Time, firstUnlock *string) {
 	uid := userIDFrom(r)
-	today := clock.Today()
-	h.touch(r, uid)
+	if trigger == analytics.TriggerUserAction {
+		h.touch(r, uid)
+	}
 
 	start := time.Now()
-	msg, err := h.generator.Ensure(r.Context(), uid, today, analytics.TriggerUserAction)
+	msg, err := h.generator.Ensure(r.Context(), uid, today, trigger)
 	notReady := errors.Is(err, forecast.ErrNoData) || errors.Is(err, forecast.ErrBudget) || (err == nil && (msg == nil || msg.Message == ""))
 
 	result := "ok"
@@ -200,7 +217,7 @@ func (h *Handler) MorningMessage(w http.ResponseWriter, r *http.Request) {
 		Timestamp:   start,
 		CallType:    analytics.CallTypeTool,
 		Component:   analytics.ComponentMorningAPI,
-		Trigger:     analytics.TriggerUserAction,
+		Trigger:     trigger,
 		UserVisible: true,
 		Result:      result,
 		LatencyMs:   time.Since(start).Milliseconds(),
@@ -216,6 +233,11 @@ func (h *Handler) MorningMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !local.IsZero() {
+		if err := h.generator.ObserveMorning(r.Context(), msg, local, firstUnlock); err != nil {
+			slog.Warn("morning observation failed", "err", err)
+		}
+	}
 	if err := h.morning.MarkSent(r.Context(), uid, today); err != nil {
 		slog.Warn("mark sent failed", "err", err)
 	}
@@ -233,7 +255,7 @@ func (h *Handler) MorningMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, MorningMessageResponse{
 		Date:      msg.Date.Format("2006-01-02"),
-		Message:   msg.Message,
+		Message:   forecast.MorningReminderText(msg),
 		Signals:   sig,
 		Feedback:  verdict,
 		Followups: forecast.FollowupsFor("morning"),

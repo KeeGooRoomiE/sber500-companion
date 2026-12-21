@@ -51,18 +51,19 @@ const (
 )
 
 type Generator struct {
-	db       *pgxpool.Pool
-	daily    *repo.DailyRepo
-	checkin  *repo.CheckInRepo
-	morning  *repo.MorningRepo
-	users    *repo.UserRepo
-	reviews  *repo.ReviewRepo
-	explore  *repo.ExploreRepo
-	chat     *repo.ChatRepo
-	llm      *llm.Client
-	callLog  *analytics.Logger
-	prompts  *prompts.Store
-	dailyCap int
+	db        *pgxpool.Pool
+	daily     *repo.DailyRepo
+	checkin   *repo.CheckInRepo
+	morning   *repo.MorningRepo
+	questions *repo.ContextQuestionRepo
+	users     *repo.UserRepo
+	reviews   *repo.ReviewRepo
+	explore   *repo.ExploreRepo
+	chat      *repo.ChatRepo
+	llm       *llm.Client
+	callLog   *analytics.Logger
+	prompts   *prompts.Store
+	dailyCap  int
 
 	locks sync.Map // userID → *sync.Mutex: one generation per user at a time
 }
@@ -73,7 +74,7 @@ func NewGenerator(db *pgxpool.Pool, daily *repo.DailyRepo, checkin *repo.CheckIn
 	if err != nil || dailyCap <= 0 {
 		dailyCap = 5000
 	}
-	return &Generator{db: db, chat: repo.NewChatRepo(db), users: repo.NewUserRepo(db), reviews: repo.NewReviewRepo(db), explore: repo.NewExploreRepo(db), daily: daily, checkin: checkin, morning: morning, llm: llmClient, callLog: callLog, prompts: store, dailyCap: dailyCap}
+	return &Generator{db: db, chat: repo.NewChatRepo(db), users: repo.NewUserRepo(db), reviews: repo.NewReviewRepo(db), explore: repo.NewExploreRepo(db), daily: daily, checkin: checkin, morning: morning, questions: repo.NewContextQuestionRepo(db), llm: llmClient, callLog: callLog, prompts: store, dailyCap: dailyCap}
 }
 
 // reuseExisting reports whether an existing row for the day is returned as is instead of
