@@ -1,57 +1,80 @@
-name: Deploy GitHub Pages
+name: Deploy website
 
+# Keep the filename so existing links to this workflow still work.
+# No GitHub Pages environment or permissions are required.
 on:
   push:
     branches: [main]
     paths:
       - 'web/**'
+      - 'scripts/deploy-web.sh'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: deploy-website
   cancel-in-progress: false
 
 jobs:
   deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - name: Checkout
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
 
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
+      - name: SSH setup
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          KNOWN: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          # Same secrets and .env-line normalization as Deploy backend.
+          HOST=$(printf '%s' "$HOST" | tr -d '\r' | sed -E 's/^[[:space:]]*(export[[:space:]]+)?DEPLOY_HOST[[:space:]]*=[[:space:]]*//; s/^["'"'"']//; s/["'"'"'][[:space:]]*$//; s/[[:space:]]//g')
+          KEY=$(printf '%s' "$KEY" | tr -d '\r' | sed -E '1s/^[[:space:]]*DEPLOY_SSH_KEY[[:space:]]*=[[:space:]]*//; 1s/^["'"'"']//; $s/["'"'"'][[:space:]]*$//')
+          if [ -z "$KEY" ] || ! [[ "$HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]; then
+            echo '::error::Configure DEPLOY_SSH_KEY and DEPLOY_HOST in Actions secrets'
+            exit 1
+          fi
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          if [ -n "$KNOWN" ]; then
+            printf '%s\n' "$KNOWN" | tr -d '\r' > ~/.ssh/known_hosts
+          elif [ "$HOST" = '94.183.236.169' ]; then
+            # Public ed25519 host key verified against the existing trusted SSH connection.
+            printf '%s\n' '94.183.236.169 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAII69fGS8KdYdvCMy9TenoV0DIpS41M6AgKXf0PC6l8iE' > ~/.ssh/known_hosts
+          else
+            echo '::error::Set DEPLOY_KNOWN_HOSTS for the new server'
+            exit 1
+          fi
+          chmod 600 ~/.ssh/known_hosts
+          printf 'Host %s\n  User root\n  IdentityFile ~/.ssh/id_deploy\n  IdentitiesOnly yes\n  BatchMode yes\n  StrictHostKeyChecking yes\n  ConnectTimeout 15\n' "$HOST" > ~/.ssh/config
+          echo "SERVER=$HOST" >> "$GITHUB_ENV"
 
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: web/
+      - name: Deploy committed web assets (atomic switch)
+        run: bash scripts/deploy-web.sh "root@$SERVER" "$GITHUB_SHA"
 
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Verify public website
+        run: |
+          curl -fsS --retry 2 --max-time 20 https://companion-app.ru/ | cmp - web/index.html
+          echo 'Public website serves the deployed commit'
 
       - name: Notify Telegram
         if: always()
         env:
           TG_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
-          TG_CHAT:  ${{ secrets.TG_CHAT_ID }}
-          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+          TG_CHAT: ${{ secrets.TG_CHAT_ID }}
+          STATUS: ${{ job.status }}
         run: |
-          STATUS="${{ job.status }}"
-          [ "$STATUS" = "success" ] && ICON="✅" || ICON="❌"
+          [ -z "$TG_TOKEN" ] && exit 0
+          [ "$STATUS" = 'success' ] && ICON='✅' || ICON='❌'
           RUN_URL="https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          MSG="${ICON} Pages Deploy — ${STATUS} | ${RUN_URL}"
-          [ -n "${PAGE_URL}" ] && MSG="${MSG} | ${PAGE_URL}"
-          curl -sSf -X POST "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
-            -d chat_id="${TG_CHAT}" \
-            -d disable_web_page_preview="true" \
-            --data-urlencode "text=${MSG}"
+          MSG="$ICON Deploy website — $STATUS | ${GITHUB_SHA:0:7} | $RUN_URL"
+          [ "$STATUS" != 'success' ] || MSG="$MSG | https://companion-app.ru/"
+          curl -sSf --max-time 15 -X POST "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
+            -d chat_id="$TG_CHAT" \
+            -d disable_web_page_preview=true \
+            --data-urlencode "text=$MSG" > /dev/null || echo '::warning::Telegram notification failed'

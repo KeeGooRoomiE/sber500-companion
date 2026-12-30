@@ -10,9 +10,29 @@
 - TG notification: always (success ✅ / failure ❌)
 
 ### pages.yml
-- Trigger: push to `web/**`, manual dispatch
-- Deploys `web/` folder to GitHub Pages
-- TG notification with page URL on success
+- Workflow name: **Deploy website** (filename retained for existing Actions links)
+- Trigger: push to `main` touching `web/**`, `scripts/deploy-web.sh`, or the workflow; manual dispatch from `main`
+- Publishes the committed `web/` tree over SSH to the Companion VPS, independent of GitHub Pages
+- Reuses `DEPLOY_SSH_KEY`, `DEPLOY_HOST`, optional `DEPLOY_KNOWN_HOSTS`; pins the current VPS host key if the latter is absent
+- TG notification with `https://companion-app.ru/` on success
+
+#### Website deployment / rollback
+
+Public Caddy site `companion-app.ru` serves `/srv/companion-site-mirror/current`, an atomic symlink to a versioned static directory. The technical mirror (`site.94-183-236-169.sslip.io`) remains pinned to the original snapshot; the API configuration is independent.
+
+`scripts/deploy-web.sh` streams a Git archive into a new release on the VPS, checks required files, atomically switches `current`, then verifies the home page, metrics, privacy policy, changelog, demo and map through Caddy using HTTPS and byte-for-byte comparisons. A failed server-side check restores the former symlink automatically. The runner also checks the public URL. Five recent releases are retained (plus the previous release if older, and the original mirror).
+
+Manual deployment from a committed revision: `bash scripts/deploy-web.sh companion HEAD` (does not publish uncommitted changes).
+
+Manual rollback on the VPS (substitute a verified existing release directory):
+
+```bash
+cd /srv/companion-site-mirror
+RELEASE=/srv/companion-site-mirror/releases/REPLACE_WITH_RELEASE
+flock .deploy.lock bash -c 'test -s "$1/index.html" && ln -s "$1" .rollback-next && mv -Tf .rollback-next current' -- "$RELEASE"
+```
+
+For disabling Pages: first confirm `companion-app.ru` resolves to the VPS and that `www` either aliases `companion-app.ru` (with HTTPS redirect working) or is intentionally removed. After a successful **Deploy website** run and public smoke test, unpublish/disable GitHub Pages in repository Settings → Pages. Do not remove the deployment SSH secrets used by the backend and website.
 
 ## Build failure history
 
@@ -99,7 +119,7 @@ It needs the secrets `DEPLOY_SSH_KEY` and `DEPLOY_HOST`; `DEPLOY_KNOWN_HOSTS` is
 |-------------|-------------|
 | `TG_BOT_TOKEN` | Telegram bot token for CI notifications |
 | `TG_CHAT_ID` | Telegram chat ID (398066304) |
-| `DEPLOY_SSH_KEY` | private deploy key (root on the VPS), for Deploy backend |
+| `DEPLOY_SSH_KEY` | private deploy key (root on the VPS), for Deploy backend and Deploy website |
 | `DEPLOY_HOST` | `94.183.236.169` |
 | `COMPANION_KEYSTORE_B64` | base64 of the APK signing keystore (PKCS12, alias `companion`). Without it every build gets a random key and updates can't install over the old app |
 | `COMPANION_KEYSTORE_PASSWORD` | its password (store = key) |

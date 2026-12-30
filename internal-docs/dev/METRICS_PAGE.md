@@ -5,7 +5,7 @@
 `web/metrics.html` — публичная страница с live-метриками проекта для судей Sber500 x DISRUPT.  
 URL после деплоя: `https://companion-app.ru/metrics.html`
 
-Деплоится автоматически тем же `pages.yml` — отдельного CI не нужно.
+Деплоится автоматически на VPS тем же `pages.yml` (Deploy website) — отдельного CI не нужно.
 
 > **Этап 2:** этот документ описывает страницу как она есть. Чего на ней не хватает под
 > требования Этапа 2 (зачётное окно, «устойчиво», атрибуция по источникам, воронка
@@ -27,7 +27,7 @@ GET https://<API_URL>/api/v1/metrics
 const API_URL = 'https://api.companion.keegooroomie.ru/api/v1/metrics';
 ```
 
-CORS на бэкенде: `Access-Control-Allow-Origin: *` — fetch работает с GitHub Pages без прокси.
+CORS на бэкенде: `Access-Control-Allow-Origin: *` — fetch работает с отдельного домена сайта без прокси.
 
 ---
 

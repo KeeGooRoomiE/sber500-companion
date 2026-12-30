@@ -144,7 +144,7 @@ https://github.com/KeeGooRoomiE/sber500-companion/releases/latest/download/compa
 ```
 android/     Kotlin/Compose приложение
 backend/     Go API-сервер
-web/         GitHub Pages лендинг
+web/         Статический лендинг (Caddy на VPS)
 deploy/      Caddyfile, systemd unit, deploy.sh
 ```
 
